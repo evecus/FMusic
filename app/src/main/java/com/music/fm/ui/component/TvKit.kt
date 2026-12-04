@@ -223,9 +223,7 @@ fun LumioDialog(
             LaunchedEffect(Unit) {
                 delay(80) // 等对话框首次布局完成
                 runCatching {
-                    if (!focusManager.moveFocus(FocusDirection.Enter)) {
-                        focusManager.moveFocus(FocusDirection.Next)
-                    }
+                    focusManager.moveFocus(FocusDirection.Next)
                 }
             }
         }
