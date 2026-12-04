@@ -298,14 +298,14 @@ class DownloadRepository(
             // 歌词只取一次：内嵌歌词与 .lrc 文件共用（对齐 lx handleMetadata：mergeLyrics 后复用）
             var lyricContent: String? = null
             if (settings.writeEmbeddedLyric || settings.downloadLyric) {
-                lyricContent = runCatching { fetchMergedLyric(task, settings.writeRomaLyric) }
+                lyricContent = runCatching { retryOption("歌词写入") { fetchMergedLyric(task, settings.writeRomaLyric) } }
                     .onFailure {
                         android.util.Log.w("DownloadRepository", "获取歌词失败", it)
                         setToast("歌词写入失败：${it.message}")
                     }.getOrNull()
             }
             if (settings.writeTags || settings.writeCover || (settings.writeEmbeddedLyric && lyricContent != null)) {
-                runCatching { writeAudioMetadata(tmp, task, settings, lyricContent) }
+                runCatching { retryOption("标签写入") { writeAudioMetadata(tmp, task, settings, lyricContent) } }
                     .onFailure {
                         android.util.Log.w("DownloadRepository", "写入标签失败", it)
                         setToast("写入歌曲信息失败：${it.message}")
@@ -478,9 +478,30 @@ class DownloadRepository(
                         }
                     }
                     output.flush()
+                    // 长度已知却没收满（连接被中途断开），视为失败，避免把半截文件当成功
+                    if (total > 0 && written < total) {
+                        throw IllegalStateException("下载不完整（${sizeFormate(written)}/${sizeFormate(total)}）")
+                    }
                 }
             }
         }
+    }
+
+    /** 元信息步骤失败重试（对齐 lx retryDownloadOption：最多 3 次，间隔 800ms × 次数） */
+    private suspend fun <T> retryOption(label: String, block: suspend () -> T): T {
+        var last: Throwable? = null
+        for (attempt in 1..3) {
+            try {
+                return block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                last = e
+                android.util.Log.w("DownloadRepository", "$label 失败($attempt/3)", e)
+                if (attempt < 3) kotlinx.coroutines.delay(800L * attempt)
+            }
+        }
+        throw IllegalStateException("${label}失败（已尝试 3 次）：${last?.message}")
     }
 
     /** 取歌词并按 lx 规则合并翻译 / 罗马音；取不到歌词时抛错（对齐 lx「未获取到可写入的歌词」） */
