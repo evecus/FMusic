@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -71,7 +70,7 @@ fun MiniPlayer(
                     onClick = onClick,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .heightIn(min = if (adaptive.isTv) adaptive.rowHeight - 8.dp else 54.dp),
                     shape = RoundedCornerShape(18.dp),
                     focusedScale = 1.02f,
                 ) {
