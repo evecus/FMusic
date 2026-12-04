@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ import com.music.fm.data.model.BoardItem
 import com.music.fm.data.model.MusicInfo
 import com.music.fm.data.model.Sources
 import com.music.fm.ui.adaptive.LocalAdaptive
+import com.music.fm.ui.component.LumioGradientCard
 import com.music.fm.ui.component.LumioPagedSongPage
 import com.music.fm.ui.component.LumioSongRow
 import com.music.fm.ui.component.LumioTab
@@ -125,38 +127,11 @@ fun LeaderboardScreen(
         // 榜内歌曲页（手机/平板）：返回 + 排行榜名称（不显示音源平台名）
         if (showTopBar) {
             if (!showBoardGrid) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LxIconButton(
-                        onClick = { setShowBoardGrid(true) },
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回榜单",
-                    )
-                    Text(
-                        text = state.currentBoard?.name ?: "排行榜",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 4.dp),
-                    )
-                    if (state.total > 0) {
-                        Text(
-                            text = "${state.total} 首",
-                            fontSize = 13.sp,
-                            color = LumioFontLabel,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                }
+                com.music.fm.ui.component.LumioPageHeader(
+                    title = state.currentBoard?.name ?: "排行榜",
+                    subtitle = if (state.total > 0) "${state.total} 首" else null,
+                    onBack = { setShowBoardGrid(true) },
+                )
             } else {
                 Row(
                     modifier = Modifier
@@ -180,6 +155,7 @@ fun LeaderboardScreen(
                         )
                     }
                 }
+                androidx.compose.material3.HorizontalDivider(color = com.music.fm.ui.theme.LumioDivider)
             }
         }
 
@@ -217,8 +193,8 @@ fun LeaderboardScreen(
                 onBack = { setShowBoardGrid(true) },
                 rankColor = { idx ->
                     when (idx + 1) {
-                        1 -> androidx.compose.ui.graphics.Color(0xFFE53935)
-                        2 -> androidx.compose.ui.graphics.Color(0xFFFB8C00)
+                        1 -> com.music.fm.ui.theme.RankRed
+                        2 -> com.music.fm.ui.theme.RankBronze
                         3 -> LumioPrimary
                         else -> null
                     }
@@ -299,7 +275,7 @@ private fun BoardGrid(
     }
 }
 
-/** 榜单方块卡片（对齐 Lumio BoardCard）：宽高比 1.2、圆角 8、主色粗体居中 */
+/** 榜单方块卡片：渐变色底 + 白色粗体名称（颜色由榜单 id 决定） */
 @Composable
 private fun BoardCard(
     board: BoardItem,
@@ -307,30 +283,15 @@ private fun BoardCard(
     modifier: Modifier = Modifier,
     incomingFocus: FocusRequester? = null,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(CARD_PADDING_DP.dp)
-            .clip(shape)
-            .background(LumioBoardCard)
-            .then(if (incomingFocus != null) Modifier.focusRequester(incomingFocus) else Modifier)
-            .lxFocusable(shape = shape)
-            .clickable(onClick = onClick)
-            .aspectRatio(1.2f)
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = board.name,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = LumioPrimary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    LumioGradientCard(
+        title = board.name,
+        colorKey = board.id,
+        icon = Icons.Default.FormatListNumbered,
+        onClick = onClick,
+        modifier = modifier.then(
+            if (incomingFocus != null) Modifier.focusRequester(incomingFocus) else Modifier
+        ),
+    )
 }
 
 // ── 榜内歌曲列表 ─────────────────────────────────────────────────────────────
@@ -384,8 +345,8 @@ private fun LeaderboardSongList(
                             index = index + 1,
                             isActive = playingKey == info.uniqueKey,
                             rankColor = when (index + 1) {
-                                1 -> androidx.compose.ui.graphics.Color(0xFFE53935)
-                                2 -> androidx.compose.ui.graphics.Color(0xFFFB8C00)
+                                1 -> com.music.fm.ui.theme.RankRed
+                                2 -> com.music.fm.ui.theme.RankBronze
                                 3 -> LumioPrimary
                                 else -> null
                             },
@@ -432,8 +393,8 @@ private fun LeaderboardSongList(
                         index = index + 1,
                         isActive = playingKey == info.uniqueKey,
                         rankColor = when (index + 1) {
-                            1 -> androidx.compose.ui.graphics.Color(0xFFE53935)
-                            2 -> androidx.compose.ui.graphics.Color(0xFFFB8C00)
+                            1 -> com.music.fm.ui.theme.RankRed
+                            2 -> com.music.fm.ui.theme.RankBronze
                             3 -> LumioPrimary
                             else -> null
                         },

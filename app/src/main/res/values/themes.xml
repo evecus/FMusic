@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.FMusic" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- 窗口底色与 Compose 页面底色一致，冷启动 / 转场不闪白 -->
+    <style name="Theme.FMusic" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fm_window_background</item>
+    </style>
 </resources>

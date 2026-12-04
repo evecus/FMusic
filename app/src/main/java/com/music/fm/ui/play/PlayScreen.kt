@@ -2,6 +2,21 @@ package com.music.fm.ui.play
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import com.music.fm.ui.component.FocusSurface
+import com.music.fm.ui.theme.LumioBrandBrush
+import com.music.fm.ui.theme.LumioFont
+import com.music.fm.ui.theme.LumioFontLabel
+import com.music.fm.ui.theme.LumioPrimary
+import com.music.fm.ui.theme.LumioPrimaryDark100
+import com.music.fm.ui.theme.LumioPrimaryLight600
+import com.music.fm.ui.theme.LumioPrimaryLight900
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +72,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -125,26 +139,31 @@ fun PlayScreen(
         if (adaptive.isTv) runCatching { playFocus.requestFocus() }
     }
 
+    val isTv = adaptive.isTv
+    val modeTint = if (state.playMode == com.music.fm.player.PlayMode.SHUFFLE) LumioPrimary else LumioFontLabel
+
     Column(modifier = modifier.fillMaxSize()) {
         // ── 顶栏：TV 不显示返回按钮（遥控器返回键承担返回），歌名/歌手放大显示在封面上方 ──
-        if (adaptive.isTv) {
+        if (isTv) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 10.dp),
+                    .padding(start = 40.dp, end = 40.dp, top = 20.dp, bottom = 4.dp),
             ) {
                 Text(
                     info.name,
-                    style = MaterialTheme.typography.headlineSmall,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
+                    color = LumioFont,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     info.singer,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 16.sp,
+                    color = LumioFontLabel,
                     maxLines = 1,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         } else {
@@ -158,27 +177,36 @@ fun PlayScreen(
                     onClick = onBack,
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "返回",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = LumioFontLabel,
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(info.name, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text(
+                        info.name,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = LumioFont,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         info.singer,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        color = LumioFontLabel,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
 
         // ── 中部：TV 大空间显示封面 + 滚动歌词；手机双页横滑；平板左右分栏 ──
-        if (adaptive.isTv) {
+        if (isTv) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .padding(horizontal = 24.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -186,7 +214,7 @@ fun PlayScreen(
                         .fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CoverSurface(info = info, coverUrl = extra.coverUrl, fraction = 0.6f)
+                    CoverSurface(info = info, coverUrl = extra.coverUrl, fraction = 0.62f)
                 }
                 Box(
                     modifier = Modifier
@@ -208,11 +236,7 @@ fun PlayScreen(
                         .fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CoverSurface(
-                        info = info,
-                        coverUrl = extra.coverUrl,
-                        fraction = if (adaptive.isTv) 0.55f else 0.65f,
-                    )
+                    CoverSurface(info = info, coverUrl = extra.coverUrl, fraction = 0.65f)
                 }
                 Box(
                     modifier = Modifier
@@ -259,25 +283,45 @@ fun PlayScreen(
                         LyricsPage(state = state, extra = extra)
                     }
                 }
+                // 页码小圆点
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    repeat(2) { i ->
+                        Box(
+                            Modifier
+                                .size(if (pagerState.currentPage == i) 18.dp else 6.dp, 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (pagerState.currentPage == i) LumioPrimary
+                                    else LumioPrimary.copy(alpha = 0.25f)
+                                ),
+                        )
+                    }
+                }
             }
         }
 
-        // ── 进度条（TV：小尺寸一行式，时间并入进度行；TV 端用按钮快进快退，避免依赖拖拽） ──
-        if (adaptive.isTv) {
+        // ── 进度条（TV：一行式 快退 / 当前时间 / 进度 / 总时长 / 快进；TV 用按钮快进快退，避免依赖拖拽） ──
+        if (isTv) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 2.dp),
+                    .padding(horizontal = 40.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 LxIconButton(
                     onClick = { onSeek((state.positionMs - 10_000).coerceAtLeast(0)) },
                     imageVector = Icons.Default.FastRewind,
                     contentDescription = "快退 10 秒",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = LumioFontLabel,
                     compact = true,
                 )
+                Text(formatTime(positionSec), fontSize = 13.sp, color = LumioFontLabel)
                 LinearProgressIndicator(
                     progress = {
                         if (state.durationMs > 0) {
@@ -286,9 +330,12 @@ fun PlayScreen(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp)),
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = LumioPrimary,
+                    trackColor = LumioPrimaryLight600.copy(alpha = 0.6f),
                 )
+                Text(formatTime(durationSec), fontSize = 13.sp, color = LumioFontLabel)
                 LxIconButton(
                     onClick = {
                         if (state.durationMs > 0) {
@@ -297,13 +344,8 @@ fun PlayScreen(
                     },
                     imageVector = Icons.Default.FastForward,
                     contentDescription = "快进 10 秒",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = LumioFontLabel,
                     compact = true,
-                )
-                Text(
-                    "${formatTime(positionSec)} / ${formatTime(durationSec)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
@@ -316,30 +358,30 @@ fun PlayScreen(
                 },
                 valueRange = 0f..(state.durationMs.coerceAtLeast(1)).toFloat(),
                 colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    thumbColor = LumioPrimary,
+                    activeTrackColor = LumioPrimary,
+                    inactiveTrackColor = LumioPrimaryLight600.copy(alpha = 0.6f),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .lxFocusRing(shape = RoundedCornerShape(12.dp))
                     .padding(horizontal = 16.dp),
             )
-        }
-        if (!adaptive.isTv) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(formatTime(positionSec), style = MaterialTheme.typography.labelSmall)
-                Text(formatTime(durationSec), style = MaterialTheme.typography.labelSmall)
+                Text(formatTime(positionSec), fontSize = 12.sp, color = LumioFontLabel)
+                Text(formatTime(durationSec), fontSize = 12.sp, color = LumioFontLabel)
             }
         }
 
         if (state.loading) {
             CircularProgressIndicator(
                 modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
                     .size(20.dp)
                     .padding(top = 4.dp),
                 strokeWidth = 2.dp,
@@ -351,223 +393,191 @@ fun PlayScreen(
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
         state.statusText?.let { tip ->
             Text(
                 tip,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LumioFontLabel,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
 
-        // ── 控制区：TV 播放键居中（上一首/下一首分列两侧），功能按钮独立一行；
-        //    其他端保持三键 + 功能行 ──
-        if (adaptive.isTv) {
-            // 主控制行：上一首 / 播放暂停（正中）/ 下一首
-            Row(
+        // ── 主控制行：上一首 / 播放暂停（正中，渐变主色圆钮）/ 下一首 ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = if (isTv) 4.dp else 8.dp),
+            horizontalArrangement = if (isTv) Arrangement.Center else Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LxIconButton(
+                onClick = onPrevious,
+                imageVector = Icons.Default.SkipPrevious,
+                contentDescription = "上一首",
+                compact = adaptive.twoPane,
+                modifier = if (isTv) Modifier.padding(horizontal = 32.dp) else Modifier,
+            )
+            val playSize = when {
+                isTv -> 68.dp
+                adaptive.isTablet -> 64.dp
+                else -> 76.dp
+            }
+            FocusSurface(
+                onClick = onToggle,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                    .size(playSize)
+                    .focusRequester(playFocus),
+                shape = CircleShape,
+                color = LumioPrimary,
+                focusedColor = LumioPrimaryDark100,
+                contentColor = Color.White,
+                contentAlignment = Alignment.Center,
+                focusedScale = 1.1f,
             ) {
-                LxIconButton(
-                    onClick = onPrevious,
-                    imageVector = Icons.Default.SkipPrevious,
-                    contentDescription = "上一首",
-                    compact = true,
-                    modifier = Modifier.padding(horizontal = 28.dp),
-                )
-                IconButton(
-                    onClick = onToggle,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier
-                        .size(52.dp)
-                        .lxFocusable(focusRequester = playFocus, shape = CircleShape),
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.isPlaying) "暂停" else "播放",
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                LxIconButton(
-                    onClick = onNext,
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = "下一首",
-                    compact = true,
-                    modifier = Modifier.padding(horizontal = 28.dp),
+                Icon(
+                    imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (state.isPlaying) "暂停" else "播放",
+                    tint = Color.White,
+                    modifier = Modifier.size(playSize * 0.55f),
                 )
             }
-            // 功能行：收藏 / 下载 / 播放模式 / 播放队列
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LxIconButton(
-                    onClick = { onAddToList(info) },
-                    imageVector = Icons.Default.FavoriteBorder,
-                    contentDescription = "收藏到歌单",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    compact = true,
-                )
-                LxIconButton(
-                    onClick = { onDownload(info) },
-                    imageVector = Icons.Default.Download,
-                    contentDescription = "下载",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    compact = true,
-                )
-                LxIconButton(
-                    onClick = onCycleMode,
-                    imageVector = Icons.Default.Shuffle,
-                    contentDescription = "播放模式",
-                    tint = if (state.playMode == com.music.fm.player.PlayMode.SHUFFLE)
-                        MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    compact = true,
-                )
-                LxIconButton(
-                    onClick = { showQueueSheet = true },
-                    imageVector = Icons.Default.QueueMusic,
-                    contentDescription = "播放队列",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    compact = true,
-                )
-            }
-        } else {
-            // ── 三键控制：上一首 / 播放暂停 / 下一首 ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LxIconButton(
-                    onClick = onPrevious,
-                    imageVector = Icons.Default.SkipPrevious,
-                    contentDescription = "上一首",
-                    compact = adaptive.twoPane,
-                )
-                IconButton(
-                    onClick = onToggle,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier
-                        .size(if (adaptive.isTablet) 60.dp else 72.dp)
-                        .lxFocusable(focusRequester = playFocus, shape = CircleShape),
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.isPlaying) "暂停" else "播放",
-                        modifier = Modifier.size(if (adaptive.isTablet) 40.dp else 56.dp),
-                    )
-                }
-                LxIconButton(
-                    onClick = onNext,
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = "下一首",
-                    compact = adaptive.twoPane,
-                )
-            }
+            LxIconButton(
+                onClick = onNext,
+                imageVector = Icons.Default.SkipNext,
+                contentDescription = "下一首",
+                compact = adaptive.twoPane,
+                modifier = if (isTv) Modifier.padding(horizontal = 32.dp) else Modifier,
+            )
+        }
 
-            // ── 底部功能行：LRC / 收藏 / 播放模式 / 队列 ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // 封面 / 歌词切换：TV 为分栏，隐藏该按钮
-                if (!adaptive.twoPane) {
-                    LxIconButton(
-                        onClick = {
-                            scope.launch {
-                                pagerState.animateScrollToPage(if (pagerState.currentPage == 1) 0 else 1)
-                            }
-                        },
-                        imageVector = Icons.Default.Subtitles,
-                        contentDescription = "歌词",
-                        tint = if (pagerState.currentPage == 1) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        // ── 功能行（白色圆角条）：歌词切换（仅手机）/ 收藏 / 下载 / 播放模式 / 播放队列 ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isTv) 120.dp else 20.dp)
+                .padding(bottom = if (isTv) 14.dp else 12.dp, top = 4.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color.White)
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 封面 / 歌词切换：平板 / TV 为分栏，隐藏该按钮
+            if (!adaptive.twoPane) {
                 LxIconButton(
-                    onClick = { onAddToList(info) },
-                    imageVector = Icons.Default.FavoriteBorder,
-                    contentDescription = "收藏到歌单",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LxIconButton(
-                    onClick = { onDownload(info) },
-                    imageVector = Icons.Default.Download,
-                    contentDescription = "下载",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LxIconButton(
-                    onClick = onCycleMode,
-                    imageVector = Icons.Default.Shuffle,
-                    contentDescription = "播放模式",
-                    tint = if (state.playMode == com.music.fm.player.PlayMode.SHUFFLE)
-                        MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LxIconButton(
-                    onClick = { showQueueSheet = true },
-                    imageVector = Icons.Default.QueueMusic,
-                    contentDescription = "播放队列",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = {
+                        scope.launch {
+                            pagerState.animateScrollToPage(if (pagerState.currentPage == 1) 0 else 1)
+                        }
+                    },
+                    imageVector = Icons.Default.Subtitles,
+                    contentDescription = "歌词",
+                    tint = if (pagerState.currentPage == 1) LumioPrimary else LumioFontLabel,
                 )
             }
+            LxIconButton(
+                onClick = { onAddToList(info) },
+                imageVector = Icons.Default.FavoriteBorder,
+                contentDescription = "收藏到歌单",
+                tint = LumioFontLabel,
+                compact = isTv,
+            )
+            LxIconButton(
+                onClick = { onDownload(info) },
+                imageVector = Icons.Default.Download,
+                contentDescription = "下载",
+                tint = LumioFontLabel,
+                compact = isTv,
+            )
+            LxIconButton(
+                onClick = onCycleMode,
+                imageVector = Icons.Default.Shuffle,
+                contentDescription = "播放模式",
+                tint = modeTint,
+                compact = isTv,
+            )
+            LxIconButton(
+                onClick = { showQueueSheet = true },
+                imageVector = Icons.Default.QueueMusic,
+                contentDescription = "播放队列",
+                tint = LumioFontLabel,
+                compact = isTv,
+            )
         }
     }
 
     // ── 播放队列弹层 ──
     if (showQueueSheet) {
-        ModalBottomSheet(onDismissRequest = { showQueueSheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showQueueSheet = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
             Text(
                 "播放队列（${state.queue.size}）",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = LumioFont,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+            ) {
                 itemsIndexed(state.queue, key = { _, it -> it.uniqueKey }) { index, song ->
                     val active = index == state.currentIndex
-                    Column(
+                    FocusSurface(
+                        onClick = {
+                            showQueueSheet = false
+                            onPlayQueueAt(index)
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .lxFocusable()
-                            .clickable {
-                                showQueueSheet = false
-                                onPlayQueueAt(index)
-                            }
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                            .padding(vertical = 2.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (active) LumioPrimaryLight900.copy(alpha = 0.75f) else Color.Transparent,
+                        focusedScale = 1.02f,
                     ) {
-                        Text(
-                            song.name,
-                            color = if (active) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (active) FontWeight.Bold else null,
-                            maxLines = 1,
-                        )
-                        Text(
-                            song.singer,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.width(34.dp), contentAlignment = Alignment.CenterStart) {
+                                if (active) {
+                                    Icon(
+                                        Icons.Default.GraphicEq,
+                                        contentDescription = null,
+                                        tint = LumioPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                } else {
+                                    Text("${index + 1}", fontSize = 13.sp, color = LumioFontLabel)
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    song.name,
+                                    fontSize = 15.sp,
+                                    color = if (active) LumioPrimary else LumioFont,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    song.singer,
+                                    fontSize = 12.sp,
+                                    color = LumioFontLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
@@ -576,30 +586,35 @@ fun PlayScreen(
     }
 }
 
-/** 封面卡片：封面图，无图时显示占位图标 */
+/** 封面卡片：大圆角 + 主色投影；无图时渐变底 + 唱片图标 */
 @Composable
 private fun CoverSurface(info: MusicInfo, coverUrl: String?, fraction: Float) {
+    val shape = RoundedCornerShape(28.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth(fraction)
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .shadow(
+                20.dp, shape,
+                ambientColor = LumioPrimary.copy(alpha = 0.35f),
+                spotColor = LumioPrimary.copy(alpha = 0.35f),
+            )
+            .clip(shape)
+            .background(LumioBrandBrush),
         contentAlignment = Alignment.Center,
     ) {
+        Icon(
+            Icons.Default.Album,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.fillMaxSize(0.4f),
+        )
         if (coverUrl != null) {
             AsyncImage(
                 model = coverUrl,
                 contentDescription = info.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Icon(
-                Icons.Default.PlayArrow,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxSize(0.4f),
             )
         }
     }
@@ -640,17 +655,20 @@ private fun LyricsPage(state: PlayerUiState, extra: PlayExtraState) {
             item { Spacer(Modifier.height(40.dp)) }
             itemsIndexed(lines, key = { i, _ -> i }) { index, line ->
                 val current = index == currentIndex
+                // 离当前行越远越淡，营造焦点聚拢的歌词视觉
+                val dist = if (currentIndex < 0) 1 else kotlin.math.abs(index - currentIndex)
+                val lineAlpha = if (current) 1f else (0.85f - 0.14f * dist).coerceAtLeast(0.35f)
                 Text(
                     line.text.ifEmpty { " " },
-                    fontSize = if (current) 18.sp else 16.sp,
+                    fontSize = if (current) 22.sp else 16.sp,
+                    lineHeight = if (current) 30.sp else 24.sp,
                     fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                    color = if (current) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = (if (current) LumioPrimary else LumioFontLabel).copy(alpha = lineAlpha),
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 10.dp),
+                        .padding(horizontal = 32.dp, vertical = 9.dp),
                 )
             }
             item { Spacer(Modifier.height(40.dp)) }

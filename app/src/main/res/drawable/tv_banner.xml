@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV 启动器横幅（320x180dp）：品牌渐变底 + 唱片图标 + 应用名位置留白 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:endColor="#2D7FD0"
+                android:startColor="#56B4F5" />
+        </shape>
+    </item>
+    <item
+        android:bottom="30dp"
+        android:gravity="center"
+        android:left="110dp"
+        android:right="110dp"
+        android:top="30dp">
+        <vector
+            android:width="100dp"
+            android:height="100dp"
+            android:viewportWidth="24"
+            android:viewportHeight="24">
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,15.5c-1.93,0 -3.5,-1.57 -3.5,-3.5S10.07,8.5 12,8.5s3.5,1.57 3.5,3.5 -1.57,3.5 -3.5,3.5z" />
+            <path
+                android:fillColor="#FF3498DB"
+                android:pathData="M12,10.8m-1.2,0a1.2,1.2 0,1 1,2.4 0a1.2,1.2 0,1 1,-2.4 0" />
+        </vector>
+    </item>
+</layer-list>

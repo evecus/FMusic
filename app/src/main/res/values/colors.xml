@@ -2,4 +2,5 @@
 <resources>
     <color name="ic_launcher_background">#1B1B1F</color>
     <color name="purple_500">#FF6650A4</color>
+    <color name="fm_window_background">#FFF4F8FC</color>
 </resources>

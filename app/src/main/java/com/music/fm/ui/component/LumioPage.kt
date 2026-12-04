@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,6 +46,8 @@ import com.music.fm.ui.theme.LumioDivider
 import com.music.fm.ui.theme.LumioFont
 import com.music.fm.ui.theme.LumioFontLabel
 import com.music.fm.ui.theme.LumioPrimary
+import com.music.fm.ui.theme.LumioPrimaryLight900
+import com.music.fm.ui.theme.LumioKeyBackground
 
 /**
  * Lumio TV 独立歌曲列表页（歌单详情 / 排行榜 / 收藏 共用）：
@@ -89,73 +92,21 @@ fun LumioPagedSongPage(
     val backFocus = remember { FocusRequester() }
     val firstSongFocus = remember { FocusRequester() }
     LaunchedEffect(showBackButton, page, pageSongs.isNotEmpty()) {
-        if (showBackButton) {
-            runCatching { backFocus.requestFocus() }
-        } else if (pageSongs.isNotEmpty()) {
+        if (!showBackButton && pageSongs.isNotEmpty()) {
             firstSongFocus.requestFocusWhenReady()
         }
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+        modifier = modifier.fillMaxSize(),
     ) {
         // ══ 顶栏 ══
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .padding(horizontal = 8.dp),
-        ) {
-            if (onBack != null && showBackButton) {
-                LxIconButton(
-                    onClick = onBack,
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .focusRequester(backFocus),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "【$title】",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = LumioFont,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!subTitle.isNullOrEmpty()) {
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = subTitle,
-                        fontSize = 14.sp,
-                        color = LumioFontLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                verticalAlignment = Alignment.CenterVertically,
-                content = topBarActions,
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(LumioDivider),
+        LumioPageHeader(
+            title = title,
+            subtitle = subTitle,
+            onBack = if (onBack != null && showBackButton) onBack else null,
+            actions = topBarActions,
         )
-
         // ══ 歌曲：双列，每页 10 首 ══
         if (pageSongs.isEmpty()) {
             Box(
@@ -181,6 +132,7 @@ fun LumioPagedSongPage(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     itemsIndexed(pageSongs, key = { _, it -> it.uniqueKey }) { i, info ->
                         val globalIndex = start + i
@@ -220,8 +172,8 @@ fun LumioPagedSongPage(
             }
             Spacer(Modifier.size(20.dp))
             Text(
-                text = "${page + 1}",
-                fontSize = 16.sp,
+                text = "第 ${page + 1} 页",
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = LumioFont,
             )
@@ -240,21 +192,22 @@ fun LumioPagedSongPage(
     }
 }
 
-/** 分页翻页按钮：40dp 圆角方块，聚焦时显示焦点框（主色描边 + 浅主色底） */
+/** 分页翻页按钮：圆形，TV 聚焦放大 + 光晕；不可用时置灰 */
 @Composable
 private fun PageButton(
     enabled: Boolean,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(6.dp)
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(shape)
-            .lxFocusable(shape = shape)
-            .clickable(enabled = enabled, onClick = onClick),
+    val adaptive = LocalAdaptive.current
+    FocusSurface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(if (adaptive.isTv) 48.dp else 40.dp),
+        shape = CircleShape,
+        color = if (enabled) LumioPrimaryLight900 else LumioKeyBackground,
         contentAlignment = Alignment.Center,
+        focusedScale = 1.12f,
     ) {
         content()
     }

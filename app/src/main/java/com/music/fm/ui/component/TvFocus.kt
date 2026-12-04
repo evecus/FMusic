@@ -1,7 +1,17 @@
 package com.music.fm.ui.component
 
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import com.music.fm.ui.theme.FocusGlow
+import com.music.fm.ui.theme.LumioFont
+import com.music.fm.ui.theme.LumioPrimary
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -40,48 +50,53 @@ import com.music.fm.ui.theme.FocusWhite
 import kotlinx.coroutines.delay
 
 /**
- * 彩色焦点框：淡橙底 + 4dp 橙色描边 + 1dp 白色内线（白底上也很醒目）。
+ * 焦点框：浅主色底 + 3dp 主色描边（聚焦项同时放大、带光晕，见 [lxFocusable]）。
  *
  * 注意：修饰链结构必须恒定。若按焦点状态增删修饰符，后面的可聚焦节点会被重建导致焦点丢失，
  * 所以这里恒挂 background / border，未聚焦时只是颜色全透明。
  */
 private fun Modifier.focusFrame(focused: Boolean, shape: Shape): Modifier = this
     .background(if (focused) FocusFill else Color.Transparent, shape)
-    .border(4.dp, if (focused) FocusRing else Color.Transparent, shape)
-    .border(1.dp, if (focused) FocusWhite else Color.Transparent, shape)
+    .border(3.dp, if (focused) FocusRing else Color.Transparent, shape)
 
 /**
- * 统一的可聚焦修饰。
+ * 统一的可聚焦修饰（给 Material 自带点击的组件 / 兜底场景用；自绘卡片请优先用 [FocusSurface]）。
  *
- * - TV：保证可被遥控器聚焦，聚焦时显示橙色焦点框（白色背景上也很醒目），
- *      让用户看清当前焦点位置；方向键由系统按控件空间位置自动查找下一个焦点目标。
+ * - TV：保证可被遥控器聚焦，聚焦时 平滑放大 + 光晕 + 描边 + 浅主色底；
  * - 手机 / 平板：只补充可获焦能力（蓝牙键盘 / 无障碍 / D-pad），不改变外观。
  *
  * **链上顺序很重要**：必须放在 `.clickable { }` 之前（更靠外）。
  * `onFocusChanged` 只能观察它“后面”的焦点节点；若 clickable 在前，焦点会落在外层 clickable 上，
- * 这里观察不到，焦点框就不显示，只剩 Material 默认的灰色状态层（“阴影”）。
- * 对 Button / FilterChip 等自带点击的组件，直接把本修饰符传给它们的 modifier 即可。
+ * 这里观察不到，焦点框就不显示。对 Button / FilterChip 等自带点击的组件，直接把本修饰符传给它们的 modifier 即可。
  *
  * 说明：Compose 的 `clickable/selectable/toggleable` 本身已支持“回车 / 遥控器确认键”
  * 触发点击，因此这里只负责“焦点可见”，不重复接管确认键，避免一次按键触发两次。
  */
 fun Modifier.lxFocusable(
     focusRequester: FocusRequester? = null,
-    shape: Shape = RoundedCornerShape(10.dp),
+    shape: Shape = RoundedCornerShape(12.dp),
     showBorder: Boolean = true,
 ): Modifier = composed {
     val isTv = LocalAdaptive.current.isTv
     var focused by remember { mutableStateOf(false) }
-    var result = this
+    // focusRequester 必须放在 focusable 之前（更靠外），才能定位到后面的焦点节点
+    var result = (if (focusRequester != null) this.focusRequester(focusRequester) else this)
         .onFocusChanged { focused = it.hasFocus }
         .focusable()
     if (isTv) {
+        val scale by animateFloatAsState(if (focused && showBorder) 1.04f else 1f, label = "focusScale")
+        val glow by animateDpAsState(if (focused && showBorder) 12.dp else 0.dp, label = "focusGlow")
         result = result
             // 聚焦项盖在相邻项之上，焦点框不会被邻居遮挡
             .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(glow, shape, ambientColor = FocusGlow, spotColor = FocusGlow)
         if (showBorder) result = result.focusFrame(focused, shape)
     }
-    if (focusRequester != null) result.focusRequester(focusRequester) else result
+    result
 }
 
 /**
@@ -115,8 +130,8 @@ fun Modifier.lxFocusRing(shape: Shape = RoundedCornerShape(10.dp)): Modifier = c
 }
 
 /**
- * TV 友好的图标按钮：TV 端放大到 [LocalAdaptive.iconButtonSize] 并显示焦点描边，
- * 手机 / 平板保持原生尺寸与手感。[compact] 用于播放页等需要更紧凑控件的场景。
+ * 三端图标按钮：TV 端放大到 [LocalAdaptive.iconButtonSize]，聚焦时放大 + 光晕 + 描边（Compose for TV Surface），
+ * 手机 / 平板为圆形触摸按钮（带涟漪）。[compact] 用于播放页等需要更紧凑控件的场景。
  */
 @Composable
 fun LxIconButton(
@@ -124,7 +139,7 @@ fun LxIconButton(
     imageVector: ImageVector,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = LocalContentColor.current,
+    tint: Color = Color.Unspecified,
     enabled: Boolean = true,
     compact: Boolean = false,
     content: (@Composable () -> Unit)? = null,
@@ -135,19 +150,23 @@ fun LxIconButton(
         compact && adaptive.isTablet -> 40.dp
         compact -> 36.dp
         adaptive.isTv -> adaptive.iconButtonSize
-        else -> null // 非 TV 非 compact：保持 IconButton 原生尺寸
+        adaptive.isTablet -> 48.dp
+        else -> 44.dp
     }
     val iconSize = when {
         compact -> 20.dp
-        adaptive.isTv -> adaptive.iconButtonSize * 0.6f
+        adaptive.isTv -> adaptive.iconButtonSize * 0.55f
         else -> 24.dp
     }
-    IconButton(
+    val resolvedTint = (if (tint == Color.Unspecified) LumioFont else tint)
+        .let { if (enabled) it else it.copy(alpha = 0.38f) }
+    FocusSurface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .then(if (size != null) Modifier.size(size) else Modifier)
-            .lxFocusable(shape = CircleShape),
+        modifier = modifier.size(size),
+        shape = CircleShape,
+        contentAlignment = Alignment.Center,
+        focusedScale = 1.12f,
     ) {
         if (content != null) {
             content()
@@ -155,7 +174,7 @@ fun LxIconButton(
             Icon(
                 imageVector = imageVector,
                 contentDescription = contentDescription,
-                tint = tint,
+                tint = resolvedTint,
                 modifier = Modifier.size(iconSize),
             )
         }

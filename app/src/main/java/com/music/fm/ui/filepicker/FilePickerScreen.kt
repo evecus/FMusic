@@ -20,6 +20,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import com.music.fm.ui.component.FocusSurface
+import com.music.fm.ui.component.LumioButton
+import com.music.fm.ui.component.LumioButtonStyle
+import com.music.fm.ui.theme.LumioFont
+import com.music.fm.ui.theme.LumioFontLabel
+import com.music.fm.ui.theme.LumioPrimaryLight900
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,16 +141,25 @@ private fun FilePickerContent(
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = adaptive.pagePadding, vertical = 12.dp)) {
         // 标题 + 当前路径
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = LumioFont,
+        )
+        // 当前路径：圆角灰底胶囊
         Text(
             currentDir.absolutePath,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            color = LumioFontLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(LumioPrimaryLight900)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         when {
             entries.isEmpty() -> Box(
@@ -153,10 +172,15 @@ private fun FilePickerContent(
                     // 空目录没有列表行，把焦点落在提示文字上，保证遥控器有起点
                     modifier = Modifier
                         .focusRequester(firstFocus)
-                        .lxFocusable(shape = RoundedCornerShape(8.dp)),
+                        .lxFocusable(shape = RoundedCornerShape(12.dp))
+                        .padding(12.dp),
                 )
             }
-            else -> LazyColumn(state = rememberLazyListState(), modifier = Modifier.fillMaxSize()) {
+            else -> LazyColumn(
+                state = rememberLazyListState(),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 itemsIndexed(entries) { index, entry ->
                     val isDir = entry.isDirectory
                     PickerRow(
@@ -193,25 +217,47 @@ private fun PickerRow(
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
 ) {
-    var m = Modifier
-        .fillMaxWidth()
-        .lxFocusable(shape = RoundedCornerShape(8.dp))
-        .clickable(onClick = onClick)
-    if (focusRequester != null) m = m.focusRequester(focusRequester)
-    Row(
-        modifier = m.padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        focusedScale = 1.02f,
     ) {
-        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(28.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(iconTint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(26.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = LumioFont,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    fontSize = 12.sp,
+                    color = LumioFontLabel,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -276,19 +322,23 @@ fun FilePickerScreen(
             .padding(horizontal = adaptive.pagePadding, vertical = 24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = LumioFont)
         Spacer(Modifier.height(12.dp))
         Text(
             "需要「文件访问」权限才能浏览并选择本地文件。授权后请返回本页，将自动继续。",
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            color = LumioFont,
         )
         hint?.let {
             Spacer(Modifier.height(8.dp))
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
+            LumioButton(
+                text = "去授权",
+                modifier = Modifier.focusRequester(authFocus),
                 onClick = {
                     if (Build.VERSION.SDK_INT >= 30) {
                         val pkg = Uri.parse("package:${ctx.packageName}")
@@ -304,14 +354,14 @@ fun FilePickerScreen(
                         permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
                     }
                 },
-                modifier = Modifier.lxFocusable(focusRequester = authFocus, shape = RoundedCornerShape(50)),
-            ) { Text("去授权") }
+            )
             // TV 不显示界面返回按钮：遥控器物理返回键直接退出本页
             if (!adaptive.isTv) {
-                OutlinedButton(
+                LumioButton(
+                    text = "返回",
                     onClick = onDismiss,
-                    modifier = Modifier.lxFocusable(shape = RoundedCornerShape(50)),
-                ) { Text("返回") }
+                    style = LumioButtonStyle.OUTLINED,
+                )
             }
         }
     }

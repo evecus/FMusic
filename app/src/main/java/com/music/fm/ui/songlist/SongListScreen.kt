@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -296,6 +298,8 @@ private fun SongListGridContent(
             }
         }
 
+        androidx.compose.material3.HorizontalDivider(color = LumioDivider)
+
         // ══ 歌单网格 ══
         SongListGridBody(
             adaptive = adaptive,
@@ -346,109 +350,42 @@ private fun OpenListDialog(
     onOpen: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    var text by remember { mutableStateOf("") }
+    val inputFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { inputFocus.requestFocus() } }
+    com.music.fm.ui.component.LumioDialog(
+        onDismiss = onClose,
+        title = "打开歌单",
+        autoFocus = false,
+        actions = {
+            com.music.fm.ui.component.LumioButton(
+                text = "取消",
+                onClick = onClose,
+                style = com.music.fm.ui.component.LumioButtonStyle.TONAL,
+            )
+            com.music.fm.ui.component.LumioButton(
+                text = "确认",
+                onClick = { onOpen(text.trim()) },
+                enabled = text.isNotBlank(),
+            )
+        },
     ) {
-        val adaptive = LocalAdaptive.current
-        val cardShape = RoundedCornerShape(14.dp)
-        var text by remember { mutableStateOf("") }
-        val inputFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { inputFocus.requestFocus() } }
-        Column(
+        OutlinedTextField(
+            value = text,
+            onValueChange = { if (it.length <= 500) text = it },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            placeholder = { Text("输入歌单链接或歌单 ID", color = LumioFontPlaceholder) },
             modifier = Modifier
-                .then(
-                    if (adaptive.isTv) Modifier.widthIn(max = 560.dp)
-                    else Modifier.fillMaxWidth(0.85f)
-                )
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest, cardShape)
-                .clip(cardShape),
-        ) {
-            // 顶部色条 + 关闭按钮（对齐 lx 打开歌单弹窗）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .background(LumioPrimaryLight600),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "关闭",
-                    tint = LumioPrimaryDark100,
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .lxFocusable(shape = RoundedCornerShape(12.dp))
-                        .clickable(onClick = onClose)
-                        .padding(2.dp),
-                )
-            }
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { if (it.length <= 500) text = it },
-                singleLine = true,
-                placeholder = { Text("输入歌单链接或歌单 ID", color = LumioFontPlaceholder) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(inputFocus),
-            )
-            Text(
-                text = OPEN_LIST_TIP,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-                color = LumioFontLabel,
-                modifier = Modifier.padding(top = 14.dp),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OpenDialogButton(
-                    label = "取消",
-                    enabled = true,
-                    onClick = onClose,
-                    modifier = Modifier.weight(1f),
-                )
-                OpenDialogButton(
-                    label = "确认",
-                    enabled = text.isNotBlank(),
-                    onClick = { onOpen(text.trim()) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            }
-        }
-    }
-}
-
-/** 打开歌单弹窗底部大按钮（对齐图二 取消/确认 双按钮样式） */
-@Composable
-private fun OpenDialogButton(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = modifier
-            .height(44.dp)
-            .clip(shape)
-            .background(if (enabled) LumioPrimaryLight600 else LumioKeyBackground)
-            .lxFocusable(shape = shape)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+                .fillMaxWidth()
+                .focusRequester(inputFocus),
+        )
         Text(
-            text = label,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (enabled) LumioPrimaryDark100 else LumioFontPlaceholder,
+            text = OPEN_LIST_TIP,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            color = LumioFontLabel,
+            modifier = Modifier.padding(top = 14.dp),
         )
     }
 }
@@ -462,70 +399,43 @@ private fun FilterDialog(
     onSelect: (SongListTag?) -> Unit,
     onClose: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    com.music.fm.ui.component.LumioDialog(
+        onDismiss = onClose,
+        title = "筛选歌单",
+        actions = {
+            com.music.fm.ui.component.LumioButton(
+                text = "取消",
+                onClick = onClose,
+                style = com.music.fm.ui.component.LumioButtonStyle.TONAL,
+            )
+        },
     ) {
-        val cardShape = RoundedCornerShape(14.dp)
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest, cardShape)
-                .clip(cardShape)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .weight(1f, fill = false)
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Text(
-                text = "筛选歌单",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = LumioFont,
+            // 全部歌单
+            LumioTagPill(
+                text = "全部歌单",
+                selected = state.tagId.isEmpty(),
+                onClick = { onSelect(null) },
             )
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = 12.dp),
-            ) {
-                // 全部歌单
-                LumioTagPill(
-                    text = "全部歌单",
-                    selected = state.tagId.isEmpty(),
-                    onClick = { onSelect(null) },
+            if (state.hotTags.isNotEmpty()) {
+                TagGroup(
+                    name = "热门标签",
+                    tags = state.hotTags,
+                    selectedId = state.tagId,
+                    onSelect = onSelect,
                 )
-                if (state.hotTags.isNotEmpty()) {
-                    TagGroup(
-                        name = "热门标签",
-                        tags = state.hotTags,
-                        selectedId = state.tagId,
-                        onSelect = onSelect,
-                    )
-                }
-                state.tagGroups.forEach { group ->
-                    TagGroup(
-                        name = group.name,
-                        tags = group.list,
-                        selectedId = state.tagId,
-                        onSelect = onSelect,
-                    )
-                }
             }
-            // 底部分割线 + 取消按钮（右下）
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .height(1.dp)
-                    .background(LumioDivider),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                LumioTagPill(
-                    text = "取消",
-                    onClick = onClose,
+            state.tagGroups.forEach { group ->
+                TagGroup(
+                    name = group.name,
+                    tags = group.list,
+                    selectedId = state.tagId,
+                    onSelect = onSelect,
                 )
             }
         }
@@ -638,63 +548,76 @@ private fun SongListGridBody(
     }
 }
 
-/** 歌单卡片：圆角 8 封面 + 播放量角标 + 两行标题 + 来源/作者 */
+/** 歌单卡片：大圆角封面 + 底部渐变遮罩上的播放量角标 + 两行标题 + 来源/作者；TV 聚焦放大 + 光晕 */
 @Composable
 private fun PlaylistCard(
     item: SongListItem,
     onClick: () -> Unit,
     incomingFocus: FocusRequester? = null,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    Column(
+    val shape = RoundedCornerShape(16.dp)
+    com.music.fm.ui.component.FocusSurface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (incomingFocus != null) Modifier.focusRequester(incomingFocus) else Modifier)
-            .lxFocusable(shape = shape)
-            .clickable(onClick = onClick)
-            .padding(4.dp),
+            .padding(4.dp)
+            .then(if (incomingFocus != null) Modifier.focusRequester(incomingFocus) else Modifier),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        focusedScale = 1.06f,
+        contentAlignment = Alignment.TopStart,
     ) {
-        Box {
-            AsyncImage(
-                model = item.img,
-                contentDescription = item.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(shape),
-            )
-            if (!item.playCount.isNullOrEmpty()) {
-                Text(
-                    text = "▶ ${item.playCount}",
-                    fontSize = 11.sp,
-                    color = Color.White,
+        Column(modifier = Modifier.fillMaxWidth().padding(6.dp)) {
+            Box {
+                AsyncImage(
+                    model = item.img,
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp),
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(shape)
+                        .background(com.music.fm.ui.theme.LumioKeyBackground),
                 )
+                if (!item.playCount.isNullOrEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "▶ ${item.playCount}",
+                            fontSize = 11.sp,
+                            color = Color.White,
+                        )
+                    }
+                }
             }
+            Text(
+                text = item.name,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = LumioFont,
+                lineHeight = 18.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+            )
+            Text(
+                text = buildString {
+                    append(Sources.label(item.source))
+                    if (!item.author.isNullOrEmpty()) append(" · ").append(item.author)
+                },
+                fontSize = 12.sp,
+                color = LumioFontLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+            )
         }
-        Text(
-            text = item.name,
-            fontSize = 14.sp,
-            color = LumioFont,
-            lineHeight = 18.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(
-            text = buildString {
-                append(Sources.label(item.source))
-                if (!item.author.isNullOrEmpty()) append(" · ").append(item.author)
-            },
-            fontSize = 12.sp,
-            color = LumioFontLabel,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
-        )
     }
 }
 
@@ -818,9 +741,10 @@ private fun SongListDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(8.dp)),
+                            .shadow(8.dp, RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(20.dp)),
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                 }
                 Text(
                     text = detail.info?.name ?: "歌单详情",
@@ -870,51 +794,29 @@ private fun SongListDetailContent(
         }
     } else {
         Column(modifier = modifier.fillMaxSize()) {
-            // 顶栏：返回 + 歌单名 + 数量
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LxIconButton(
-                    onClick = onBack,
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                )
-                Text(
-                    text = detail.info?.name ?: "歌单详情",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = LumioFont,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // 收藏歌单：后台拉取歌单全部歌曲后弹目标歌单选择（对齐 mobile 版 handleCollect）
-                if (detail.songs.isNotEmpty()) {
-                    if (detail.collectPreparing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(horizontal = 14.dp).size(22.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        LxIconButton(
-                            onClick = onCollect,
-                            imageVector = Icons.Default.PlaylistAdd,
-                            contentDescription = "收藏歌单",
-                        )
+            // 顶栏：返回 + 歌单名 + 数量 + 收藏歌单
+            com.music.fm.ui.component.LumioPageHeader(
+                title = detail.info?.name ?: "歌单详情",
+                subtitle = if (detail.total > 0) "共 ${detail.total} 首" else null,
+                onBack = onBack,
+                actions = {
+                    // 收藏歌单：后台拉取歌单全部歌曲后弹目标歌单选择（对齐 mobile 版 handleCollect）
+                    if (detail.songs.isNotEmpty()) {
+                        if (detail.collectPreparing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(horizontal = 14.dp).size(22.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            LxIconButton(
+                                onClick = onCollect,
+                                imageVector = Icons.Default.PlaylistAdd,
+                                contentDescription = "收藏歌单",
+                            )
+                        }
                     }
-                }
-                if (detail.total > 0) {
-                    Text(
-                        text = "共 ${detail.total} 首",
-                        fontSize = 12.sp,
-                        color = LumioFontLabel,
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                }
-            }
+                },
+            )
             SongListDetailBody(
                 adaptive = adaptive,
                 detail = detail,

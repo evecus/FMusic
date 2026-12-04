@@ -47,6 +47,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.graphics.Color
+import com.music.fm.ui.component.FocusSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +83,10 @@ import com.music.fm.ui.component.lxFocusable
 import com.music.fm.ui.theme.LumioBorder
 import com.music.fm.ui.theme.LumioFont
 import com.music.fm.ui.theme.LumioFontLabel
+import com.music.fm.ui.theme.LumioKeyBackground
+import com.music.fm.ui.theme.LumioPrimaryDark100
+import com.music.fm.ui.theme.FocusFill
+import com.music.fm.ui.theme.LumioFontPlaceholder
 import com.music.fm.ui.theme.LumioPrimary
 
 /**
@@ -214,7 +221,13 @@ private fun SearchScreenMobile(
                 modifier = fieldModifier.onFocusChanged { inputFocused = it.isFocused },
                 placeholder = { Text("搜索歌曲、歌手", fontSize = 14.sp, maxLines = 1) },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = LumioPrimary,
+                    unfocusedBorderColor = LumioBorder,
+                ),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (state.keyword.isNotEmpty()) {
@@ -270,20 +283,38 @@ private fun SearchScreenMobile(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     state.tips.forEach { tip ->
-                        Text(
-                            text = tip,
-                            fontSize = 15.sp,
-                            color = LumioFont,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        FocusSurface(
+                            onClick = {
+                                focusManager.clearFocus()
+                                onSearchWord(tip)
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    focusManager.clearFocus()
-                                    onSearchWord(tip)
-                                }
-                                .padding(horizontal = adaptive.pagePadding, vertical = 9.dp),
-                        )
+                                .padding(horizontal = adaptive.pagePadding - 4.dp, vertical = 1.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = LumioFontPlaceholder,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = tip,
+                                    fontSize = 15.sp,
+                                    color = LumioFont,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -298,9 +329,9 @@ private fun SearchScreenMobile(
                     if (state.hotList.isNotEmpty()) {
                         Text(
                             text = "热门搜索",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 12.dp),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
                         )
                         TagFlowRow(
                             words = state.hotList,
@@ -314,8 +345,8 @@ private fun SearchScreenMobile(
                         ) {
                             Text(
                                 text = "搜索历史",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
                             )
                             Spacer(Modifier.width(10.dp))
                             LxIconButton(
@@ -372,12 +403,8 @@ private fun TagFlowRow(
             LumioTagPill(
                 text = word,
                 onClick = { onSearch(word) },
-                modifier = Modifier
-                    .widthIn(max = 220.dp)
-                    .combinedClickable(
-                        onClick = { onSearch(word) },
-                        onLongClick = onRemove?.let { remove -> { remove(word) } },
-                    ),
+                onLongClick = onRemove?.let { remove -> { remove(word) } },
+                modifier = Modifier.widthIn(max = 220.dp),
             )
         }
     }
@@ -525,15 +552,22 @@ private fun SearchScreenTv(
         }
     }
 
-    Row(modifier = modifier.fillMaxSize()) {
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         // ══ 左栏：搜索框 + 音源 Tab + 屏上键盘 ══
         Column(
             modifier = Modifier
                 .width(460.dp)
                 .fillMaxHeight()
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color.White)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 输入框展示区（TV 通过屏上键盘输入）
             SearchInputBox(
@@ -571,7 +605,9 @@ private fun SearchScreenTv(
             Row(
                 modifier = Modifier
                     .weight(0.85f)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color.White),
             ) {
                 // 左列：输入中 → 搜索建议；未搜索 → 热门搜索
                 TagColumn(
@@ -594,14 +630,14 @@ private fun SearchScreenTv(
         }
 
         // ══ 右栏：搜索结果（result 阶段独占剩余空间）══
-        Box(
-            modifier = if (stage == TvStage.RESULT) {
-                Modifier.weight(1.15f).fillMaxHeight()
-            } else {
-                Modifier.width(0.dp).fillMaxHeight()
-            },
-        ) {
-            if (stage == TvStage.RESULT) {
+        if (stage == TvStage.RESULT) {
+            Box(
+                modifier = Modifier
+                    .weight(1.15f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color.White),
+            ) {
                 SearchResultBodyTv(
                     state = state,
                     listState = listState,
@@ -623,40 +659,39 @@ private fun SearchInputBox(
     keyword: String,
     onClear: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, LumioBorder, RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp),
+            .height(60.dp)
+            .clip(shape)
+            .background(LumioKeyBackground)
+            .border(1.5.dp, if (keyword.isEmpty()) LumioBorder else LumioPrimary, shape)
+            .padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
             Icons.Default.Search,
             contentDescription = null,
-            tint = LumioFontLabel,
-            modifier = Modifier.size(18.dp),
+            tint = if (keyword.isEmpty()) LumioFontLabel else LumioPrimary,
+            modifier = Modifier.size(22.dp),
         )
         Text(
             text = keyword.ifEmpty { "请用遥控器按字母输入..." },
-            fontSize = 16.sp,
+            fontSize = 17.sp,
+            fontWeight = if (keyword.isEmpty()) FontWeight.Normal else FontWeight.Medium,
             color = if (keyword.isEmpty()) LumioFontLabel else LumioFont,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (keyword.isNotEmpty()) {
-            Text(
-                text = "清空",
-                fontSize = 13.sp,
-                color = LumioFontLabel,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onClear)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            LxIconButton(
+                onClick = onClear,
+                imageVector = Icons.Default.Clear,
+                contentDescription = "清空",
+                compact = true,
             )
         }
     }
@@ -678,25 +713,30 @@ private fun TagColumn(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = title,
-                fontSize = 13.sp,
-                color = LumioFontLabel,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = LumioFont,
                 modifier = Modifier.weight(1f),
             )
             if (onClear != null && words.isNotEmpty()) {
-                Text(
-                    text = "清空",
-                    fontSize = 12.sp,
-                    color = LumioFontLabel,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClear)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                FocusSurface(
+                    onClick = onClear,
+                    shape = RoundedCornerShape(50),
+                    contentAlignment = Alignment.Center,
+                    focusedScale = 1.08f,
+                ) {
+                    Text(
+                        text = "清空",
+                        fontSize = 13.sp,
+                        color = LumioFontLabel,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
         if (words.isEmpty()) {
@@ -853,32 +893,29 @@ private fun KeyboardKey(
     outlined: Boolean = false,
     accent: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    val borderColor = when {
-        accent -> LumioPrimary
-        outlined -> LumioBorder
-        else -> androidx.compose.ui.graphics.Color.Transparent
-    }
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(
-                if (borderColor == androidx.compose.ui.graphics.Color.Transparent) 0.dp
-                else if (accent) 1.5.dp else 1.dp,
-                borderColor,
-                shape,
-            )
-            .lxFocusable(shape = shape)
-            .clickable(onClick = onClick),
+    val shape = RoundedCornerShape(14.dp)
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier.height(52.dp),
+        shape = shape,
+        color = when {
+            accent -> LumioPrimary
+            outlined -> Color.White
+            else -> LumioKeyBackground
+        },
+        focusedColor = if (accent) LumioPrimaryDark100 else FocusFill,
+        contentColor = if (accent) Color.White else LumioFont,
         contentAlignment = Alignment.Center,
+        focusedScale = 1.1f,
     ) {
+        if (outlined) {
+            Box(Modifier.matchParentSize().border(1.dp, LumioBorder, shape))
+        }
         Text(
             text = label,
-            fontSize = 16.sp,
-            fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (accent) LumioPrimary else LumioFont,
+            fontSize = 17.sp,
+            fontWeight = if (accent) FontWeight.Bold else FontWeight.Medium,
+            color = if (accent) Color.White else LumioFont,
         )
     }
 }

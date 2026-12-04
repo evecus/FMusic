@@ -4,6 +4,22 @@ import androidx.activity.compose.BackHandler
 import android.app.Activity
 import android.content.ContextWrapper
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.zIndex
+import com.music.fm.ui.component.FocusSurface
+import com.music.fm.ui.component.LumioPageHeader
+import com.music.fm.ui.theme.LumioBackgroundBrush
+import com.music.fm.ui.theme.LumioBrandBrush
+import com.music.fm.ui.theme.LumioFont
+import com.music.fm.ui.theme.LumioFontLabel
+import com.music.fm.ui.theme.LumioPrimary
+import com.music.fm.ui.theme.LumioPrimaryDark100
+import com.music.fm.ui.theme.LumioPrimaryLight900
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -175,6 +191,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
             androidx.compose.runtime.CompositionLocalProvider(
                 com.music.fm.ui.component.LocalBottomOverlay provides bottomOverlay,
             ) {
+            Box(Modifier.fillMaxSize().background(LumioBackgroundBrush)) {
             MainScaffold(
                 navController = navController,
                 currentRoute = currentRoute,
@@ -189,6 +206,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                 playerState = playerState,
                 modifier = modifier,
             )
+            }
             }
         }
     }
@@ -309,8 +327,10 @@ private fun MainScaffold(
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.width(
-                    (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 2).dp,
+                    (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.78f)
+                        .coerceAtMost(320f).dp,
                 ),
+                drawerContainerColor = Color.White,
             ) {
                 NavDrawerContent(
                     currentRoute = currentRoute,
@@ -815,99 +835,128 @@ private fun PlayContent(
 /** 手机端无自带顶栏页面的「汉堡 + 标题」栏 */
 @Composable
 private fun ChromeTopBar(title: String, onMenu: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-        verticalAlignment = Alignment.CenterVertically,
+    LumioPageHeader(title = title, onMenu = onMenu)
+}
+
+/** 导航项：图标 + 文字；选中为浅主色底 + 主色图文，TV / 键盘聚焦时放大并出现焦点框 */
+@Composable
+private fun NavItemRow(
+    tab: NavTab,
+    selected: Boolean,
+    showLabel: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    vertical: androidx.compose.ui.unit.Dp = 14.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
+) {
+    val tint = if (selected) LumioPrimary else LumioFontLabel
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) LumioPrimaryLight900 else Color.Transparent,
+        focusedScale = 1.04f,
     ) {
-        LxIconButton(
-            onClick = onMenu,
-            imageVector = Icons.Default.Menu,
-            contentDescription = "打开导航",
-        )
-        Text(
-            text = title,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = vertical),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                tab.icon,
+                contentDescription = tab.label,
+                tint = tint,
+                modifier = Modifier.size(iconSize),
+            )
+            if (showLabel) {
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    tab.label,
+                    fontSize = 16.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) LumioPrimaryDark100 else LumioFont,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }
 
-/**
- * 抽屉导航内容（对齐 lx-music 侧栏）：
- * 顶部品牌区 + 导航项（点击进入对应页面并关闭抽屉）。
- */
+/** 品牌头部：渐变底 + 唱片图标 + 应用名 */
+@Composable
+private fun BrandHeader(modifier: Modifier = Modifier, topInset: Boolean = false) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(LumioBrandBrush)
+            .then(if (topInset) Modifier.statusBarsPadding() else Modifier)
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Default.Album,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(
+                "FMusic",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                "听见更好的音乐",
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.85f),
+            )
+        }
+    }
+}
+
+/** 手机抽屉导航内容：渐变品牌头部 + 导航项（点击进入对应页面并关闭抽屉） */
 @Composable
 private fun NavDrawerContent(
     currentRoute: String,
     onSelect: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxHeight()) {
-        // 品牌头部
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Default.Album,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(34.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "FMusic",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-
-        // 导航项：与平板 / TV 侧栏共用 tabs，顺序保持一致
+        BrandHeader(topInset = true)
+        Spacer(Modifier.height(10.dp))
         tabs.forEach { tab ->
-            val selected = currentRoute == tab.route
-            val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer
-            else androidx.compose.ui.graphics.Color.Transparent
-            Row(
+            NavItemRow(
+                tab = tab,
+                selected = currentRoute == tab.route,
+                showLabel = true,
+                onClick = { onSelect(tab.route) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(bg)
-                    .clickable { onSelect(tab.route) }
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    tab.icon,
-                    contentDescription = tab.label,
-                    tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    tab.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
-                )
-            }
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                vertical = 13.dp,
+            )
         }
-
         Spacer(Modifier.weight(1f))
     }
 }
 
 /**
  * 平板 / TV 左侧导航栏。
- *  - 平板：导航 + 悬浮迷你条（内容区底部），状态栏/手势条正常避让；
- *  - TV  ：顶部为播放控制区（上一首 / 播放暂停 / 下一首 + 打开播放页），
- *          无迷你播放条；全屏沉浸。
+ *  - 平板：渐变品牌头部 + 导航项，悬浮迷你条在内容区底部，状态栏/手势条正常避让；
+ *  - TV  ：Compose for TV 风格的「收起 / 展开」导航轨道 —— 平时只露出图标（96dp），
+ *          遥控器焦点进入时向右展开显示文字（覆盖在内容之上，不挤压内容布局）；
+ *          顶部为「正在播放」入口（进入播放页），全屏沉浸。
  */
 @Composable
 private fun SideNavBar(
@@ -923,91 +972,162 @@ private fun SideNavBar(
     onOpenPlay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val width = if (isTv) 160.dp else 200.dp
+    if (isTv) {
+        TvSideRail(
+            currentRoute = currentRoute,
+            navFocus = navFocus,
+            playerState = playerState,
+            onSelect = onSelect,
+            onOpenPlay = onOpenPlay,
+            modifier = modifier,
+        )
+        return
+    }
     Surface(
         modifier = modifier.fillMaxHeight(),
-        tonalElevation = 2.dp,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shadowElevation = 3.dp,
+        color = Color.White,
     ) {
         Column(
             modifier = Modifier
-                .width(width)
-                .fillMaxHeight()
-                // 平板避让状态栏；TV 全屏不预留
-                .then(if (isTv) Modifier else Modifier.statusBarsPadding())
-                .padding(vertical = 12.dp),
+                .width(220.dp)
+                .fillMaxHeight(),
         ) {
-            // TV：导航栏顶部播放控制区（播放界面入口）
-            if (isTv) {
-                TvPlayEntry(onOpenPlay = onOpenPlay)
-                Spacer(Modifier.height(12.dp))
-            }
-
+            BrandHeader(topInset = true)
+            Spacer(Modifier.height(10.dp))
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
-                val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                else androidx.compose.ui.graphics.Color.Transparent
-                Row(
+                NavItemRow(
+                    tab = tab,
+                    selected = selected,
+                    showLabel = true,
+                    onClick = { onSelect(tab.route) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bg)
-                        .lxFocusable(
-                            focusRequester = if (selected) navFocus else null,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .clickable { onSelect(tab.route) }
-                        .padding(horizontal = 14.dp, vertical = if (isTv) 14.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        tab.icon,
-                        contentDescription = tab.label,
-                        tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (isTv) 28.dp else 24.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        tab.label,
-                        style = if (isTv) MaterialTheme.typography.titleMedium
-                        else MaterialTheme.typography.bodyLarge,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .then(if (selected) Modifier.focusRequester(navFocus) else Modifier),
+                    vertical = 12.dp,
+                )
             }
-
             Spacer(Modifier.weight(1f))
-            // 平板：底部手势条避让；TV 全屏不需要
-            if (!isTv) Spacer(Modifier.navigationBarsPadding())
+            Spacer(Modifier.navigationBarsPadding())
         }
     }
 }
 
-/** TV 左侧导航栏顶部的播放页入口：一个小圆形图标（不含播放控制按键） */
+/** TV 导航轨道：收起 96dp（仅图标）↔ 焦点进入时展开 248dp（图标 + 文字），展开部分覆盖在内容之上 */
 @Composable
-private fun TvPlayEntry(onOpenPlay: () -> Unit) {
+private fun TvSideRail(
+    currentRoute: String,
+    navFocus: FocusRequester,
+    playerState: PlayerUiState,
+    onSelect: (String) -> Unit,
+    onOpenPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val railWidth by animateDpAsState(if (expanded) 248.dp else 96.dp, label = "tvRailWidth")
+    // 外层固定占 96dp 布局宽度，展开部分借 unbounded + zIndex 浮在内容上方
     Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .width(96.dp)
+            .fillMaxHeight()
+            .zIndex(1f),
     ) {
-        Box(
+        Surface(
             modifier = Modifier
-                .size(52.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .lxFocusable(shape = CircleShape)
-                .clickable(onClick = onOpenPlay),
-            contentAlignment = Alignment.Center,
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .width(railWidth)
+                .fillMaxHeight()
+                .onFocusChanged { expanded = it.hasFocus },
+            color = Color.White,
+            shape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+            shadowElevation = if (expanded) 18.dp else 3.dp,
         ) {
-            Icon(
-                Icons.Default.Album,
-                contentDescription = "播放页",
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(30.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(vertical = 22.dp),
+            ) {
+                TvPlayEntry(expanded = expanded, playerState = playerState, onOpenPlay = onOpenPlay)
+                Spacer(Modifier.height(18.dp))
+                tabs.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    NavItemRow(
+                        tab = tab,
+                        selected = selected,
+                        showLabel = expanded,
+                        onClick = { onSelect(tab.route) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 3.dp)
+                            .then(if (selected) Modifier.focusRequester(navFocus) else Modifier),
+                        vertical = 15.dp,
+                        iconSize = 28.dp,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** TV 导航轨道顶部的「正在播放」入口：渐变唱片图标，展开时显示曲目与歌手 */
+@Composable
+private fun TvPlayEntry(
+    expanded: Boolean,
+    playerState: PlayerUiState,
+    onOpenPlay: () -> Unit,
+) {
+    val info = playerState.current
+    FocusSurface(
+        onClick = onOpenPlay,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        shape = RoundedCornerShape(22.dp),
+        focusedScale = 1.04f,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(LumioBrandBrush),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (info != null && playerState.isPlaying) Icons.Default.GraphicEq else Icons.Default.Album,
+                    contentDescription = "播放页",
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+            if (expanded) {
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        info?.name ?: "播放页",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = LumioFont,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        info?.singer ?: "点击进入",
+                        fontSize = 12.sp,
+                        color = LumioFontLabel,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
     }
 }

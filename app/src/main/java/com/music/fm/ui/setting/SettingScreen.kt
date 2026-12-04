@@ -6,6 +6,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.music.fm.ui.component.FocusSurface
+import com.music.fm.ui.component.LumioButton
+import com.music.fm.ui.component.LumioButtonStyle
+import com.music.fm.ui.component.LumioDialog
+import com.music.fm.ui.component.LumioSectionCard
+import com.music.fm.ui.component.LumioTagPill
+import com.music.fm.ui.theme.LumioFont
+import com.music.fm.ui.theme.LumioFontLabel
+import com.music.fm.ui.theme.LumioPrimaryLight900
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -129,295 +144,229 @@ fun SettingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(adaptive.pagePadding)
+                    .padding(horizontal = adaptive.pagePadding, vertical = 12.dp)
                     .padding(bottom = LocalBottomOverlay.current),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("自定义音源", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "导入 FMusic 自定义音源脚本（.js），可从本地文件导入，也可直接粘贴远程链接导入；" +
+                // 手机顶部已有「汉堡 + 标题」栏；平板 / TV 在页内放大标题
+                if (!adaptive.isPhone) {
+                    Text(
+                        "设置",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = LumioFont,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+
+                // ── 自定义音源 ──
+                LumioSectionCard(
+                    title = "自定义音源",
+                    hint = "导入 FMusic 自定义音源脚本（.js），可从本地文件导入，也可直接粘贴远程链接导入；" +
                         "脚本在独立 QuickJS 沙箱中运行。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
-                        onClick = {
-                            if (onOpenFilePicker != null) {
-                                // TV：自建文件选择页（TV 系统普遍没有 SAF 选择器）
-                                onOpenFilePicker()
-                            } else {
-                                // 手机 / 平板：系统文件选择器；部分设备没有会抛异常，兜底提示
-                                runCatching {
-                                    launcher.launch(
-                                        arrayOf("text/javascript", "application/javascript", "*/*")
-                                    )
-                                }.onFailure {
-                                    onNotifyMessage("当前设备没有可用的文件选择器，请改用「链接导入」")
-                                }
-                            }
-                        },
-                        enabled = !state.importing,
-                        modifier = Modifier.lxFocusable(shape = CircleShape),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("本地文件导入")
-                    }
-                    OutlinedButton(
-                        onClick = { showUrlDialog = true },
-                        enabled = !state.importing,
-                        modifier = Modifier.lxFocusable(shape = CircleShape),
-                    ) {
-                        Icon(Icons.Default.Link, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("链接导入")
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                if (state.scripts.isEmpty()) {
-                    Text(
-                        "尚未导入任何音源脚本。未导入时无法获取播放地址（内置取 URL 接口已移除）。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                } else {
-                    state.scripts.forEach { script ->
-                        ListItem(
-                            headlineContent = { Text(script.name) },
-                            supportingContent = {
-                                Text(
-                                    buildString {
-                                        val hasMeta = script.version.isNotEmpty() || script.author.isNotEmpty()
-                                        if (script.version.isNotEmpty()) append(script.version)
-                                        if (script.author.isNotEmpty()) {
-                                            if (script.version.isNotEmpty()) append(" · ")
-                                            append(script.author)
-                                        }
-                                        if (script.sourceUrl.isNotBlank()) {
-                                            if (hasMeta) append(" · ")
-                                            append(shortUrl(script.sourceUrl))
-                                        }
-                                        if (isEmpty()) append(script.id.take(8))
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            },
-                            leadingContent = {
-                                RadioButton(
-                                    selected = state.settings.apiScriptId == script.id,
-                                    onClick = { onSelectScript(script.id) },
-                                )
-                            },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (script.sourceUrl.isNotBlank()) {
-                                        LxIconButton(
-                                            onClick = { onRefreshScript(script.id) },
-                                            imageVector = Icons.Default.Refresh,
-                                            contentDescription = "更新脚本",
+                        LumioButton(
+                            text = "本地文件导入",
+                            icon = Icons.Default.Add,
+                            onClick = {
+                                if (onOpenFilePicker != null) {
+                                    // TV：自建文件选择页（TV 系统普遍没有 SAF 选择器）
+                                    onOpenFilePicker()
+                                } else {
+                                    // 手机 / 平板：系统文件选择器；部分设备没有会抛异常，兜底提示
+                                    runCatching {
+                                        launcher.launch(
+                                            arrayOf("text/javascript", "application/javascript", "*/*")
                                         )
+                                    }.onFailure {
+                                        onNotifyMessage("当前设备没有可用的文件选择器，请改用「链接导入」")
                                     }
-                                    LxIconButton(
-                                        onClick = { onDeleteScript(script.id) },
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "删除",
-                                    )
                                 }
                             },
-                            modifier = Modifier.lxFocusable(),
+                            enabled = !state.importing,
                         )
+                        LumioButton(
+                            text = "链接导入",
+                            icon = Icons.Default.Link,
+                            onClick = { showUrlDialog = true },
+                            enabled = !state.importing,
+                            style = LumioButtonStyle.TONAL,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (state.scripts.isEmpty()) {
+                        Text(
+                            "尚未导入任何音源脚本。未导入时无法获取播放地址（内置取 URL 接口已移除）。",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        state.scripts.forEach { script ->
+                            ScriptRow(
+                                name = script.name,
+                                meta = buildString {
+                                    val hasMeta = script.version.isNotEmpty() || script.author.isNotEmpty()
+                                    if (script.version.isNotEmpty()) append(script.version)
+                                    if (script.author.isNotEmpty()) {
+                                        if (script.version.isNotEmpty()) append(" · ")
+                                        append(script.author)
+                                    }
+                                    if (script.sourceUrl.isNotBlank()) {
+                                        if (hasMeta) append(" · ")
+                                        append(shortUrl(script.sourceUrl))
+                                    }
+                                    if (isEmpty()) append(script.id.take(8))
+                                },
+                                selected = state.settings.apiScriptId == script.id,
+                                canRefresh = script.sourceUrl.isNotBlank(),
+                                onSelect = { onSelectScript(script.id) },
+                                onRefresh = { onRefreshScript(script.id) },
+                                onDelete = { onDeleteScript(script.id) },
+                            )
+                        }
                     }
                 }
 
-                HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-                Text("默认音质", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Qualitys.all.forEach { q ->
-                        FilterChip(
-                            selected = state.settings.defaultQuality == q,
-                            onClick = { onSetQuality(q) },
-                            label = { Text(Qualitys.label(q)) },
-                            modifier = Modifier.lxFocusable(shape = RoundedCornerShape(8.dp)),
-                        )
-                    }
-                }
-
-                HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-                Text("显示模式", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "选择界面按哪种设备形态渲染；自动时按当前设备自动检测。" +
-                        "切换后立即生效（导航结构：手机底部栏 / 平板与电视左侧栏）。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    DisplayMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = state.settings.displayMode == mode,
-                            onClick = { onSetDisplayMode(mode) },
-                            label = { Text(mode.label) },
-                            modifier = Modifier.lxFocusable(shape = RoundedCornerShape(8.dp)),
-                        )
-                    }
-                }
-
-                HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-                Text("下载", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "下载歌曲与 MV 的默认设置；歌曲保存到 /sdcard/Music/fmusic，MV 保存到 /sdcard/Movie/fmusic（需授予文件访问权限）。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("默认下载音质", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Qualitys.all.forEach { q ->
-                        FilterChip(
-                            selected = state.settings.downloadQuality == q,
-                            onClick = { onSetDownloadQuality(q) },
-                            label = { Text(Qualitys.label(q)) },
-                            modifier = Modifier.lxFocusable(shape = RoundedCornerShape(8.dp)),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("附加选项", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(4.dp))
-                SwitchOption(
-                    title = "写入标签",
-                    subtitle = "写入歌名、歌手、专辑信息",
-                    checked = state.settings.writeTags,
-                    onChange = onSetWriteTags,
-                )
-                SwitchOption(
-                    title = "下载歌词文件",
-                    subtitle = "下载完成后保存同名 .lrc 歌词文件",
-                    checked = state.settings.downloadLyric,
-                    onChange = onSetDownloadLyric,
-                )
-                SwitchOption(
-                    title = "写入罗马音歌词",
-                    subtitle = "歌词中附带罗马音（需开启下载歌词文件或写入内嵌歌词）",
-                    checked = state.settings.writeRomaLyric,
-                    onChange = onSetWriteRomaLyric,
-                )
-                SwitchOption(
-                    title = "写入内嵌歌词",
-                    subtitle = "歌词写入音频文件，播放器可直接显示",
-                    checked = state.settings.writeEmbeddedLyric,
-                    onChange = onSetWriteEmbeddedLyric,
-                )
-                SwitchOption(
-                    title = "写入封面",
-                    subtitle = "封面图写入音频文件",
-                    checked = state.settings.writeCover,
-                    onChange = onSetWriteCover,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("文件命名格式", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    com.music.fm.data.FileNameFormats.all.forEach { f ->
-                        FilterChip(
-                            selected = state.settings.fileNameFormat == f,
-                            onClick = { onSetFileNameFormat(f) },
-                            label = { Text(f) },
-                            modifier = Modifier.lxFocusable(shape = RoundedCornerShape(8.dp)),
-                        )
-                    }
-                }
-
-                HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-                Text("备份与恢复", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "导入 / 导出「收藏」中的列表，备份文件格式（.lxmc）与 lx-music 互通。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            if (onOpenListFilePicker != null) {
-                                onOpenListFilePicker()
-                            } else {
-                                runCatching { importListLauncher.launch(arrayOf("*/*")) }
-                                    .onFailure { onNotifyMessage("当前设备没有可用的文件选择器") }
-                            }
-                        },
-                        enabled = !state.importing,
-                        modifier = Modifier.lxFocusable(shape = CircleShape),
-                    ) { Text("导入列表") }
-                    OutlinedButton(
-                        onClick = {
-                            if (adaptive.isTv) {
-                                onExportListsToDownloads()
-                            } else {
-                                runCatching { exportListLauncher.launch("fm_list.lxmc") }
-                                    .onFailure { onNotifyMessage("当前设备没有可用的文件选择器") }
-                            }
-                        },
-                        enabled = !state.importing,
-                        modifier = Modifier.lxFocusable(shape = CircleShape),
-                    ) { Text("导出列表") }
-                }
-                if (adaptive.isTv) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "TV 端导出的文件保存在 下载/FMusic 目录。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // ── 默认音质 ──
+                LumioSectionCard(title = "默认音质") {
+                    ChoiceChips(
+                        options = Qualitys.all,
+                        selected = state.settings.defaultQuality,
+                        label = { Qualitys.label(it) },
+                        onSelect = onSetQuality,
                     )
                 }
 
-                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                // ── 显示模式 ──
+                LumioSectionCard(
+                    title = "显示模式",
+                    hint = "选择界面按哪种设备形态渲染；自动时按当前设备自动检测。" +
+                        "切换后立即生效（导航结构：手机抽屉 / 平板左侧栏 / 电视收起式导航轨道）。",
+                ) {
+                    ChoiceChips(
+                        options = DisplayMode.entries.toList(),
+                        selected = state.settings.displayMode,
+                        label = { it.label },
+                        onSelect = onSetDisplayMode,
+                    )
+                }
 
-                Text("关于", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "FMusic · Jetpack Compose 重写版\n" +
-                        "内置 kw / kg / tx / wy / mg / xm 六平台搜索与歌词；" +
-                        "播放取 URL 依赖自定义音源脚本（与原版发货版一致）。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                // ── 下载 ──
+                LumioSectionCard(
+                    title = "下载",
+                    hint = "下载歌曲与 MV 的默认设置；歌曲保存到 /sdcard/Music/fmusic，MV 保存到 /sdcard/Movie/fmusic（需授予文件访问权限）。",
+                ) {
+                    SubTitle("默认下载音质")
+                    ChoiceChips(
+                        options = Qualitys.all,
+                        selected = state.settings.downloadQuality,
+                        label = { Qualitys.label(it) },
+                        onSelect = onSetDownloadQuality,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    SubTitle("附加选项")
+                    SwitchOption(
+                        title = "写入标签",
+                        subtitle = "写入歌名、歌手、专辑信息",
+                        checked = state.settings.writeTags,
+                        onChange = onSetWriteTags,
+                    )
+                    SwitchOption(
+                        title = "下载歌词文件",
+                        subtitle = "下载完成后保存同名 .lrc 歌词文件",
+                        checked = state.settings.downloadLyric,
+                        onChange = onSetDownloadLyric,
+                    )
+                    SwitchOption(
+                        title = "写入罗马音歌词",
+                        subtitle = "歌词中附带罗马音（需开启下载歌词文件或写入内嵌歌词）",
+                        checked = state.settings.writeRomaLyric,
+                        onChange = onSetWriteRomaLyric,
+                    )
+                    SwitchOption(
+                        title = "写入内嵌歌词",
+                        subtitle = "歌词写入音频文件，播放器可直接显示",
+                        checked = state.settings.writeEmbeddedLyric,
+                        onChange = onSetWriteEmbeddedLyric,
+                    )
+                    SwitchOption(
+                        title = "写入封面",
+                        subtitle = "封面图写入音频文件",
+                        checked = state.settings.writeCover,
+                        onChange = onSetWriteCover,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    SubTitle("文件命名格式")
+                    ChoiceChips(
+                        options = com.music.fm.data.FileNameFormats.all,
+                        selected = state.settings.fileNameFormat,
+                        label = { it },
+                        onSelect = onSetFileNameFormat,
+                    )
+                }
 
-                Spacer(Modifier.height(32.dp))
+                // ── 备份与恢复 ──
+                LumioSectionCard(
+                    title = "备份与恢复",
+                    hint = "导入 / 导出「收藏」中的列表，备份文件格式（.lxmc）与 lx-music 互通。",
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LumioButton(
+                            text = "导入列表",
+                            style = LumioButtonStyle.TONAL,
+                            onClick = {
+                                if (onOpenListFilePicker != null) {
+                                    onOpenListFilePicker()
+                                } else {
+                                    runCatching { importListLauncher.launch(arrayOf("*/*")) }
+                                        .onFailure { onNotifyMessage("当前设备没有可用的文件选择器") }
+                                }
+                            },
+                            enabled = !state.importing,
+                        )
+                        LumioButton(
+                            text = "导出列表",
+                            style = LumioButtonStyle.TONAL,
+                            onClick = {
+                                if (adaptive.isTv) {
+                                    onExportListsToDownloads()
+                                } else {
+                                    runCatching { exportListLauncher.launch("fm_list.lxmc") }
+                                        .onFailure { onNotifyMessage("当前设备没有可用的文件选择器") }
+                                }
+                            },
+                            enabled = !state.importing,
+                        )
+                    }
+                    if (adaptive.isTv) {
+                        Text(
+                            "TV 端导出的文件保存在 下载/FMusic 目录。",
+                            fontSize = 12.sp,
+                            color = LumioFontLabel,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+
+                // ── 关于 ──
+                LumioSectionCard(title = "关于") {
+                    Text(
+                        "FMusic · Jetpack Compose 重写版\n" +
+                            "内置 kw / kg / tx / wy / mg / xm 六平台搜索与歌词；" +
+                            "播放取 URL 依赖自定义音源脚本（与原版发货版一致）。",
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = LumioFontLabel,
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
             }
         }
 
@@ -429,43 +378,33 @@ fun SettingScreen(
 
     state.pendingListImport?.let { pending ->
         val songCount = pending.lists.sumOf { it.songs.size }
-        AlertDialog(
-            onDismissRequest = onCancelListImport,
-            title = { Text("导入列表") },
-            text = {
-                Column {
-                    Text("将导入 ${pending.lists.size} 个列表，共 $songCount 首歌曲：")
-                    Spacer(Modifier.height(8.dp))
-                    pending.lists.take(8).forEach {
-                        Text(
-                            "· ${it.name}（${it.songs.size}）",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (pending.lists.size > 8) {
-                        Text("… 等 ${pending.lists.size} 个", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "与现有列表 ID 相同的将被覆盖（保留本地列表名）。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        LumioDialog(
+            onDismiss = onCancelListImport,
+            title = "导入列表",
+            actions = {
+                LumioButton(text = "取消", onClick = onCancelListImport, style = LumioButtonStyle.TEXT)
+                LumioButton(text = "导入", onClick = onConfirmListImport)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = onConfirmListImport,
-                    modifier = Modifier.lxFocusable(shape = CircleShape),
-                ) { Text("导入") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onCancelListImport,
-                    modifier = Modifier.lxFocusable(shape = CircleShape),
-                ) { Text("取消") }
-            },
-        )
+        ) {
+            Text("将导入 ${pending.lists.size} 个列表，共 $songCount 首歌曲：", color = LumioFont, fontSize = 15.sp)
+            Spacer(Modifier.height(8.dp))
+            pending.lists.take(8).forEach {
+                Text(
+                    "· ${it.name}（${it.songs.size}）",
+                    fontSize = 13.sp,
+                    color = LumioFont,
+                )
+            }
+            if (pending.lists.size > 8) {
+                Text("… 等 ${pending.lists.size} 个", fontSize = 13.sp, color = LumioFont)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "与现有列表 ID 相同的将被覆盖（保留本地列表名）。",
+                fontSize = 12.sp,
+                color = LumioFontLabel,
+            )
+        }
     }
 
     if (showUrlDialog) {
@@ -491,9 +430,7 @@ private fun ImportUrlDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    val adaptive = LocalAdaptive.current
     val clipboard = LocalClipboardManager.current
-    val dialogFocus = remember { FocusRequester() }
     val inputFocus = remember { FocusRequester() }
     var text by remember { mutableStateOf("") }
 
@@ -501,78 +438,69 @@ private fun ImportUrlDialog(
         runCatching { inputFocus.requestFocus() }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!importing) onDismiss() },
-        modifier = Modifier
-            .lxFocusable(focusRequester = dialogFocus, showBorder = false)
-            .then(if (adaptive.isTv) Modifier.widthIn(min = 420.dp, max = 620.dp) else Modifier),
-        title = { Text("从链接导入音源") },
-        text = {
-            Column {
-                Text(
-                    "粘贴 .js 直链即可导入；GitHub / Gitee 的 blob 网页链接会自动转为 raw 直链。" +
-                        "同一链接重复导入将覆盖更新已有脚本。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        label = { Text("脚本链接") },
-                        placeholder = { Text("https://.../music-sdk.js") },
-                        singleLine = true,
-                        enabled = !importing,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onGo = { if (text.isNotBlank()) onConfirm(text.trim()) }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(inputFocus),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(
-                        onClick = {
-                            clipboard.getText()?.text?.trim()?.let { text = it }
-                        },
-                        enabled = !importing,
-                        modifier = Modifier.lxFocusable(shape = CircleShape),
-                    ) { Text("粘贴") }
-                }
-                if (importing) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.height(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "正在下载…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(text.trim()) },
-                enabled = !importing && text.isNotBlank(),
-                modifier = Modifier.lxFocusable(shape = CircleShape),
-            ) { Text("导入") }
-        },
-        dismissButton = {
-            TextButton(
+    LumioDialog(
+        onDismiss = { if (!importing) onDismiss() },
+        title = "从链接导入音源",
+        autoFocus = false,
+        actions = {
+            LumioButton(
+                text = "取消",
                 onClick = onDismiss,
                 enabled = !importing,
-                modifier = Modifier.lxFocusable(shape = CircleShape),
-            ) { Text("取消") }
+                style = LumioButtonStyle.TEXT,
+            )
+            LumioButton(
+                text = "导入",
+                onClick = { onConfirm(text.trim()) },
+                enabled = !importing && text.isNotBlank(),
+            )
         },
-    )
+    ) {
+        Text(
+            "粘贴 .js 直链即可导入；GitHub / Gitee 的 blob 网页链接会自动转为 raw 直链。" +
+                "同一链接重复导入将覆盖更新已有脚本。",
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = LumioFontLabel,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("脚本链接") },
+                placeholder = { Text("https://.../music-sdk.js") },
+                singleLine = true,
+                enabled = !importing,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(
+                    onGo = { if (text.isNotBlank()) onConfirm(text.trim()) }
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(inputFocus),
+            )
+            Spacer(Modifier.width(8.dp))
+            LumioButton(
+                text = "粘贴",
+                style = LumioButtonStyle.TONAL,
+                onClick = { clipboard.getText()?.text?.trim()?.let { text = it } },
+                enabled = !importing,
+            )
+        }
+        if (importing) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("正在下载…", fontSize = 12.sp, color = LumioFontLabel)
+            }
+        }
+    }
 }
 
 /** URL 简短展示：去掉协议头并截断 */
@@ -584,30 +512,133 @@ private fun shortUrl(url: String): String {
 }
 
 @Composable
+private fun SubTitle(text: String) {
+    Text(
+        text,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = LumioFont,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
+}
+
+/** 单选胶囊组：自动换行（TV 上聚焦放大不会被横向滚动裁切） */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceChips(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
+    ) {
+        options.forEach { option ->
+            LumioTagPill(
+                text = label(option),
+                selected = option == selected,
+                onClick = { onSelect(option) },
+            )
+        }
+    }
+}
+
+/** 音源脚本行：整行点击选中（单选），行尾为更新 / 删除按钮 */
+@Composable
+private fun ScriptRow(
+    name: String,
+    meta: String,
+    selected: Boolean,
+    canRefresh: Boolean,
+    onSelect: () -> Unit,
+    onRefresh: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FocusSurface(
+            onClick = onSelect,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(14.dp),
+            color = if (selected) LumioPrimaryLight900.copy(alpha = 0.7f) else Color.Transparent,
+            focusedScale = 1.02f,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(
+                        name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = LumioFont,
+                        maxLines = 1,
+                    )
+                    Text(
+                        meta,
+                        fontSize = 12.sp,
+                        color = LumioFontLabel,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (canRefresh) {
+            LxIconButton(
+                onClick = onRefresh,
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "更新脚本",
+            )
+        }
+        LxIconButton(
+            onClick = onDelete,
+            imageVector = Icons.Default.Delete,
+            contentDescription = "删除",
+        )
+    }
+}
+
+/** 开关行：整行点击切换，右侧为只读 Switch 展示状态（避免出现第二个焦点停靠点） */
+@Composable
 private fun SwitchOption(
     title: String,
     subtitle: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(
+    FocusSurface(
+        onClick = { onChange(!checked) },
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 2.dp),
+        shape = RoundedCornerShape(14.dp),
+        focusedScale = 1.02f,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = LumioFont)
+                Text(subtitle, fontSize = 12.sp, lineHeight = 17.sp, color = LumioFontLabel)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = checked, onCheckedChange = null)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            modifier = Modifier.lxFocusable(shape = RoundedCornerShape(16.dp)),
-        )
     }
 }

@@ -30,6 +30,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import com.music.fm.ui.component.LumioButton
+import com.music.fm.ui.component.LumioButtonStyle
+import com.music.fm.ui.component.LumioDialog
+import com.music.fm.ui.component.LumioGradientCard
+import com.music.fm.ui.component.LumioPageHeader
+import com.music.fm.ui.theme.LumioFont
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
@@ -228,36 +238,18 @@ private fun MyListContent(
 
     if (showGrid) {
         Column(modifier = modifier.fillMaxSize()) {
-            // 顶部固定标题 + 新建入口（Lumio topBar：细分割线 + 粗体标题）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onOpenDrawer != null) {
+            // 顶部标题 + 新建入口
+            LumioPageHeader(
+                title = "收藏",
+                onMenu = onOpenDrawer,
+                actions = {
                     LxIconButton(
-                        onClick = onOpenDrawer,
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "打开导航",
+                        onClick = onCreate,
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "新建歌单",
                     )
-                }
-                Text(
-                    text = "收藏",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                )
-                LxIconButton(
-                    onClick = onCreate,
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "新建歌单",
-                )
-            }
-            HorizontalDivider(color = LumioDivider)
+                },
+            )
             MyListGrid(
                 lists = state.lists,
                 columns = adaptive.gridColumns,
@@ -341,53 +333,34 @@ private fun MyListContent(
                 ),
             )
         }
-        Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-            // 顶栏：返回 + 歌单名 + 数量 + 操作（与 TV 版一致）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LxIconButton(
-                    onClick = { onShowGridChange(true) },
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                )
-                Text(
-                    text = activeList?.name ?: "收藏",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (state.songs.isNotEmpty()) {
-                    Text(
-                        text = "${state.songs.size} 首",
-                        fontSize = 12.sp,
-                        color = LumioFontLabel,
-                    )
-                    if (onRefreshMv != null) {
+        Column(modifier = modifier.fillMaxSize()) {
+            // 顶栏：返回 + 歌单名 + 数量 + 操作
+            LumioPageHeader(
+                title = activeList?.name ?: "收藏",
+                subtitle = if (state.songs.isNotEmpty()) "${state.songs.size} 首" else null,
+                onBack = { onShowGridChange(true) },
+                actions = {
+                    if (state.songs.isNotEmpty()) {
+                        if (onRefreshMv != null) {
+                            LxIconButton(
+                                onClick = onRefreshMv,
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = "重新导入MV信息",
+                            )
+                        }
                         LxIconButton(
-                            onClick = onRefreshMv,
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = "重新导入MV信息",
+                            onClick = onPlayAll,
+                            imageVector = Icons.Default.PlayCircle,
+                            contentDescription = "播放全部",
+                        )
+                        LxIconButton(
+                            onClick = onClearList,
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = "清空",
                         )
                     }
-                    LxIconButton(
-                        onClick = onPlayAll,
-                        imageVector = Icons.Default.PlayCircle,
-                        contentDescription = "播放全部",
-                    )
-                    LxIconButton(
-                        onClick = onClearList,
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "清空",
-                    )
-                }
-            }
-            HorizontalDivider(color = LumioDivider)
+                },
+            )
             if (adaptive.twoPane) {
                 // 平板：双列
                 LazyVerticalGrid(
@@ -488,11 +461,9 @@ private fun MyListGrid(
 }
 
 /**
- * 歌单方块卡片（对齐 Lumio CardItem）：浅底 + 主色粗体居中。
- * 操作弹窗改为长按唤起（原右上角「⋯」已移除）：
- * 手机 / 平板长按卡片，TV 遥控器焦点落在卡片上长按确认键。
+ * 歌单方块卡片：渐变色底 + 白色粗体名称。
+ * 操作弹窗由长按唤起：手机 / 平板长按卡片，TV 遥控器焦点落在卡片上长按确认键。
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MyListCard(
     list: MyListMeta,
@@ -501,10 +472,9 @@ private fun MyListCard(
     modifier: Modifier = Modifier,
     incomingFocus: FocusRequester? = null,
 ) {
-    val shape = RoundedCornerShape(8.dp)
     val cardFocus = incomingFocus ?: remember { FocusRequester() }
     // TV 确认键：短按 = 进入歌单，长按（≥500ms）= 弹操作菜单。
-    // 用 onPreviewKeyEvent 接管全部确认键事件，不再交给 combinedClickable 的键盘处理
+    // 用 onPreviewKeyEvent 接管全部确认键事件，不再交给 Surface 的键盘处理
     // （其按键重复会与自定义计时互相干扰）：
     //  - 首次 KeyDown 记录时刻；按住期间的重复 KeyDown 到时即触发菜单（只触发一次）；
     //  - KeyUp：未触发过长按则视为短按进入；若遥控器不发重复事件，按住 ≥500ms 的 KeyUp 也按长按处理；
@@ -512,12 +482,14 @@ private fun MyListCard(
     var centerDownAt by remember { mutableStateOf(0L) }
     var longFired by remember { mutableStateOf(false) }
 
-    Box(
+
+    LumioGradientCard(
+        title = list.name,
+        colorKey = list.id,
+        icon = if (list.builtin) Icons.Default.Favorite else Icons.AutoMirrored.Filled.QueueMusic,
+        onClick = onClick,
+        onLongClick = onMenu,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(4.dp)
-            .clip(shape)
-            .background(LumioBoardCard)
             .onPreviewKeyEvent { event ->
                 val isCenter = event.key == Key.DirectionCenter || event.key == Key.Enter
                 if (!isCenter) return@onPreviewKeyEvent false
@@ -548,29 +520,11 @@ private fun MyListCard(
                     else -> false
                 }
             }
-            .focusRequester(cardFocus)
-            .lxFocusable(shape = shape)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onMenu,
-            )
-            .aspectRatio(1.2f),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = list.name,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = LumioPrimary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-    }
+            .focusRequester(cardFocus),
+    )
 }
 
-/** 居中操作弹窗（对齐 Lumio ActionDialog）：全宽操作按钮 + 分割线 + 右下「取消」 */
+/** 居中操作弹窗：圆角卡片 + 全宽操作按钮 + 右下「取消」 */
 @Composable
 private fun ListActionDialog(
     list: MyListMeta,
@@ -579,125 +533,41 @@ private fun ListActionDialog(
     onRename: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    LumioDialog(
+        onDismiss = onDismiss,
+        title = list.name,
+        actions = {
+            LumioButton(text = "取消", onClick = onDismiss, style = LumioButtonStyle.TEXT)
+        },
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
-            contentAlignment = Alignment.Center,
-        ) {
-            val firstFocus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { firstFocus.requestFocus() }
-            Column(
-                modifier = Modifier
-                    .width(320.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surface),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ActionItem(
-                        label = "新建歌单",
-                        focusRequester = firstFocus,
-                        onClick = onCreate,
-                    )
-                    ActionItem(
-                        label = "重命名",
-                        disabled = list.builtin,
-                        onClick = onRename,
-                    )
-                    ActionItem(
-                        label = "删除歌单",
-                        danger = true,
-                        disabled = list.builtin,
-                        onClick = onRemove,
-                    )
-                }
-                HorizontalDivider(
-                    color = LumioDivider,
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .lxFocusable(shape = RoundedCornerShape(6.dp))
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = "取消",
-                            fontSize = 14.sp,
-                            color = LumioPrimary,
-                        )
-                    }
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LumioButton(
+                text = "新建歌单",
+                icon = Icons.Default.Add,
+                onClick = onCreate,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LumioButton(
+                text = "重命名",
+                icon = Icons.Default.Edit,
+                onClick = onRename,
+                enabled = !list.builtin,
+                style = LumioButtonStyle.TONAL,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LumioButton(
+                text = "删除歌单",
+                icon = Icons.Default.Delete,
+                onClick = onRemove,
+                enabled = !list.builtin,
+                style = LumioButtonStyle.OUTLINED,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
-/** 操作弹窗内全宽按钮（高 48、圆角 6、浅底；danger 用主色文字，disabled 置灰） */
-@Composable
-private fun ActionItem(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null,
-    disabled: Boolean = false,
-    danger: Boolean = false,
-) {
-    val shape = RoundedCornerShape(6.dp)
-    val textColor = when {
-        disabled -> LumioFontLabel
-        danger -> LumioPrimary
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .then(
-                if (focusRequester != null) {
-                    Modifier.focusRequester(focusRequester)
-                } else {
-                    Modifier
-                }
-            )
-            .lxFocusable(shape = shape)
-            .clickable(enabled = !disabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = label, fontSize = 15.sp, color = textColor)
-    }
-}
-
 // ── 输入 / 确认弹窗 ──────────────────────────────────────────────────────────
-
-/** 弹窗通用修饰：TV 上加宽，并保证弹窗自身可被遥控器聚焦（焦点不跑到下层页面） */
-@Composable
-private fun dialogModifier(
-    focusRequester: FocusRequester? = null,
-): Modifier {
-    val adaptive = LocalAdaptive.current
-    return Modifier
-        .lxFocusable(focusRequester = focusRequester, showBorder = false)
-        .then(if (adaptive.isTv) Modifier.widthIn(min = 420.dp, max = 560.dp) else Modifier)
-}
 
 @Composable
 private fun NameInputDialog(
@@ -708,36 +578,31 @@ private fun NameInputDialog(
 ) {
     var name by remember { mutableStateOf(initial) }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = dialogModifier(),
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                placeholder = { Text("歌单名称") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
-        },
-        confirmButton = {
-            TextButton(
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    LumioDialog(
+        onDismiss = onDismiss,
+        title = title,
+        autoFocus = false,
+        actions = {
+            LumioButton(text = "取消", onClick = onDismiss, style = LumioButtonStyle.TEXT)
+            LumioButton(
+                text = "确定",
                 onClick = { if (name.isNotBlank()) onConfirm(name) },
                 enabled = name.isNotBlank(),
-                modifier = Modifier.lxFocusable(shape = RoundedCornerShape(20.dp)),
-            ) { Text("确定") }
+            )
         },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.lxFocusable(shape = RoundedCornerShape(20.dp)),
-            ) { Text("取消") }
-        },
-    )
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            placeholder = { Text("歌单名称") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
+        )
+    }
 }
 
 @Composable
@@ -746,24 +611,14 @@ private fun RemoveListDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = dialogModifier(focusRequester = focusRequester),
-        title = { Text("删除歌单") },
-        text = { Text("确定删除「$name」吗？歌单内歌曲将一并清除。") },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier.lxFocusable(shape = RoundedCornerShape(20.dp)),
-            ) { Text("删除") }
+    LumioDialog(
+        onDismiss = onDismiss,
+        title = "删除歌单",
+        actions = {
+            LumioButton(text = "取消", onClick = onDismiss, style = LumioButtonStyle.TEXT)
+            LumioButton(text = "删除", onClick = onConfirm)
         },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.lxFocusable(shape = RoundedCornerShape(20.dp)),
-            ) { Text("取消") }
-        },
-    )
+    ) {
+        Text("确定删除「$name」吗？歌单内歌曲将一并清除。", color = LumioFont, fontSize = 15.sp)
+    }
 }
