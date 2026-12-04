@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,9 +91,17 @@ fun FocusSurface(
 ) {
     val isTv = LocalAdaptive.current.isTv
     if (isTv) {
+        // tv Surface 不会把自身的最小尺寸传给内容，内容会缩在左上角；
+        // 这里记录 Surface 收到的最小约束，让内部 Box 至少撑满它，contentAlignment 才生效。
+        val mins = remember { IntArray(2) }
         TvSurface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.layout { measurable, constraints ->
+                mins[0] = constraints.minWidth
+                mins[1] = constraints.minHeight
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            },
             enabled = enabled,
             shape = ClickableSurfaceDefaults.shape(shape = shape),
             colors = ClickableSurfaceDefaults.colors(
@@ -116,7 +126,21 @@ fun FocusSurface(
                 focusedGlow = Glow(elevationColor = FocusGlow, elevation = 14.dp),
             ),
         ) {
-            Box(contentAlignment = contentAlignment, content = content)
+            Box(
+                modifier = Modifier.layout { measurable, constraints ->
+                    val minW = mins[0].coerceIn(0, constraints.maxWidth)
+                    val minH = mins[1].coerceIn(0, constraints.maxHeight)
+                    val placeable = measurable.measure(
+                        constraints.copy(
+                            minWidth = maxOf(constraints.minWidth, minW),
+                            minHeight = maxOf(constraints.minHeight, minH),
+                        )
+                    )
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                },
+                contentAlignment = contentAlignment,
+                content = content,
+            )
         }
     } else {
         val clickModifier = if (onLongClick != null) {
