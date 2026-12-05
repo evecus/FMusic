@@ -358,19 +358,23 @@ class DownloadRepository(
             }
         }
 
+        // 各项相互隔离：封面失败不影响标签 / 歌词的写入，最后统一上报（对齐 lx 分项处理）
+        var coverError: Throwable? = null
         if (settings.writeCover) {
-            val coverUrl = runCatching {
-                val json = jsController.pic(info.source, info.toJson())
-                val el = kotlinx.serialization.json.Json.parseToJsonElement(json)
-                when (el) {
-                    is kotlinx.serialization.json.JsonPrimitive -> el.contentOrNull
-                    is kotlinx.serialization.json.JsonObject ->
-                        el["url"]?.jsonPrimitive?.contentOrNull
-                    else -> null
-                }
-            }.getOrNull() ?: info.img
-            val coverBytes = coverUrl?.let { fetchBytes(it) }
-            if (coverBytes != null && coverBytes.size > 4) {
+            try {
+                val coverUrl = runCatching {
+                    val json = jsController.pic(info.source, info.toJson())
+                    val el = kotlinx.serialization.json.Json.parseToJsonElement(json)
+                    when (el) {
+                        is kotlinx.serialization.json.JsonPrimitive -> el.contentOrNull
+                        is kotlinx.serialization.json.JsonObject ->
+                            el["url"]?.jsonPrimitive?.contentOrNull
+                        else -> null
+                    }
+                }.getOrNull()?.takeIf { it.startsWith("http") } ?: info.img
+                if (coverUrl.isNullOrEmpty()) throw IllegalStateException("未获取到封面地址")
+                val coverBytes = fetchBytes(coverUrl)
+                if (coverBytes == null || coverBytes.size <= 4) throw IllegalStateException("封面下载失败")
                 val mime = detectImageMime(coverBytes) ?: "image/jpeg"
                 val ext = if (mime == "image/png") "png" else "jpg"
                 val coverFile = File(context.cacheDir, "cover_tmp.$ext")
@@ -378,19 +382,27 @@ class DownloadRepository(
                     coverFile.writeBytes(coverBytes)
                     val artwork = org.jaudiotagger.tag.images.ArtworkFactory.createArtworkFromFile(coverFile)
                     artwork.mimeType = mime
+                    tag.deleteArtworkField()
                     tag.setField(artwork)
                 } finally {
                     runCatching { coverFile.delete() }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                coverError = e
             }
         }
 
         if (settings.writeEmbeddedLyric && !lyricContent.isNullOrEmpty()) {
+            // 先清掉旧歌词字段，避免重复写入（重试时尤其需要）
+            runCatching { tag.deleteField(org.jaudiotagger.tag.FieldKey.LYRICS) }
             tag.setField(org.jaudiotagger.tag.FieldKey.LYRICS, lyricContent)
         }
 
         audio.tag = tag
         org.jaudiotagger.audio.AudioFileIO.write(audio)
+        coverError?.let { throw IllegalStateException("封面写入失败：${it.message}", it) }
     }
 
     /** 下载封面等小文件，复用 OkHttp */
