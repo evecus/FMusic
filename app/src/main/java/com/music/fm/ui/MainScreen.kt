@@ -137,7 +137,6 @@ private val chromelessRoutes = setOf("play")
 
 /** 无自带顶栏的页面（手机端为其补一个「汉堡 + 标题」栏） */
 private val chromeTopTitles = mapOf(
-    "search" to "搜索",
     "download" to "下载",
     "setting" to "设置",
 )
@@ -393,6 +392,7 @@ private fun MainScaffold(
                             onAddToList = { addToListTarget = it },
                             actions = songActions,
                             playingKey = playerState.current?.uniqueKey,
+                            onOpenDrawer = onOpenDrawer,
                         )
                     }
                     composable("leaderboard") {
@@ -588,6 +588,7 @@ private fun MainScaffold(
                             onAddToList = { addToListTarget = it },
                             actions = songActions,
                             playingKey = playerState.current?.uniqueKey,
+                            onOpenDrawer = onOpenDrawer,
                         )
                     }
                     composable("leaderboard") {

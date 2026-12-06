@@ -372,27 +372,32 @@ fun LumioPageHeader(
                     contentDescription = "打开导航",
                 )
             }
-            Text(
-                text = title,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                color = LumioFont,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(start = if (onBack == null && onMenu == null) 12.dp else 4.dp),
-            )
-            if (!subtitle.isNullOrEmpty()) {
+            // 标题 + 副标题占满剩余宽度，操作按钮始终靠右
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = subtitle,
-                    fontSize = 13.sp,
-                    color = LumioFontLabel,
+                    text = title,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = LumioFont,
                     maxLines = 1,
-                    modifier = Modifier.padding(start = 10.dp),
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(start = if (onBack == null && onMenu == null) 12.dp else 4.dp),
                 )
+                if (!subtitle.isNullOrEmpty()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 13.sp,
+                        color = LumioFontLabel,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
             actions()
         }
         Box(
@@ -515,6 +520,31 @@ fun LumioGradientCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/** 顶栏右侧的文字按钮（如「新增」）：浅主色底圆角胶囊 + 主色加粗文字，靠右留出边距 */
+@Composable
+fun LumioHeaderTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier.padding(end = 10.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = LumioPrimaryLight900,
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = LumioPrimary,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

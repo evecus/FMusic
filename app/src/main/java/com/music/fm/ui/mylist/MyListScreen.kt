@@ -38,6 +38,7 @@ import com.music.fm.ui.component.LumioButton
 import com.music.fm.ui.component.LumioButtonStyle
 import com.music.fm.ui.component.LumioDialog
 import com.music.fm.ui.component.LumioGradientCard
+import com.music.fm.ui.component.LumioHeaderTextButton
 import com.music.fm.ui.component.LumioPageHeader
 import com.music.fm.ui.theme.LumioFont
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -243,11 +244,16 @@ private fun MyListContent(
                 title = "收藏",
                 onMenu = onOpenDrawer,
                 actions = {
-                    LxIconButton(
-                        onClick = onCreate,
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "新建歌单",
-                    )
+                    if (adaptive.isTv) {
+                        LxIconButton(
+                            onClick = onCreate,
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "新建歌单",
+                        )
+                    } else {
+                        // 手机 / 平板：文字按钮「新增」，靠右
+                        LumioHeaderTextButton(text = "新增", onClick = onCreate)
+                    }
                 },
             )
             MyListGrid(

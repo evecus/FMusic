@@ -81,6 +81,8 @@ import com.music.fm.ui.component.LxIconButton
 import com.music.fm.ui.component.SongRowActions
 import com.music.fm.ui.component.lxFocusable
 import com.music.fm.ui.theme.LumioBorder
+import com.music.fm.ui.theme.LumioDivider
+import androidx.compose.material.icons.filled.Menu
 import com.music.fm.ui.theme.LumioFont
 import com.music.fm.ui.theme.LumioFontLabel
 import com.music.fm.ui.theme.LumioKeyBackground
@@ -118,6 +120,7 @@ fun SearchScreen(
     onAddToList: (MusicInfo) -> Unit,
     actions: SongRowActions,
     playingKey: String? = null,
+    onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val adaptive = LocalAdaptive.current
@@ -152,6 +155,7 @@ fun SearchScreen(
             onAddToList = onAddToList,
             actions = actions,
             playingKey = playingKey,
+            onOpenDrawer = onOpenDrawer,
             modifier = modifier,
         )
     }
@@ -177,6 +181,7 @@ private fun SearchScreenMobile(
     onAddToList: (MusicInfo) -> Unit,
     actions: SongRowActions,
     playingKey: String?,
+    onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val adaptive = LocalAdaptive.current
@@ -252,12 +257,37 @@ private fun SearchScreenMobile(
         }
 
         if (adaptive.isPhone) {
+            // 手机：原「搜索」标题栏取消，汉堡按钮 + 搜索框合并为顶栏一行，音源 Tab 在其下
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onOpenDrawer != null) {
+                    LxIconButton(
+                        onClick = onOpenDrawer,
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = "打开导航",
+                    )
+                    Spacer(Modifier.width(4.dp))
+                } else {
+                    Spacer(Modifier.width(8.dp))
+                }
+                searchField(Modifier.weight(1f))
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(LumioDivider),
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = adaptive.pagePadding, end = adaptive.pagePadding, top = 4.dp, bottom = 2.dp),
             ) {
-                searchField(Modifier.fillMaxWidth())
                 sourceTabs(Modifier.fillMaxWidth())
             }
         } else {
