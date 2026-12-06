@@ -144,15 +144,12 @@ fun MiniPlayer(
                 Spacer(Modifier.width(4.dp))
             }
             if (state.durationMs > 0) {
-                LinearProgressIndicator(
-                    progress = {
-                        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-                    },
+                ThinProgressLine(
+                    progress = state.positionMs.toFloat() / state.durationMs.toFloat(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (adaptive.isTv) 4.dp else 3.dp),
-                    color = LumioPrimary,
-                    trackColor = LumioPrimaryLight600.copy(alpha = 0.5f),
+                        .padding(start = 22.dp, end = 22.dp, bottom = 6.dp),
+                    dotRadius = if (adaptive.isTv) 5.dp else 4.dp,
                 )
             }
         }

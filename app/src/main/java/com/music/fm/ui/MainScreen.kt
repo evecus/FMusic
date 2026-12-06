@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -735,7 +736,8 @@ private fun MainScaffold(
                         coverUrl = coverUrl,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(start = 64.dp, end = 64.dp, top = 10.dp, bottom = 10.dp),
+                            .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 10.dp)
+                            .widthIn(max = 460.dp),
                     )
                 }
             }

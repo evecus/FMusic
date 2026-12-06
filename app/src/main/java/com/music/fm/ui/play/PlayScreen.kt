@@ -49,6 +49,9 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.foundation.layout.widthIn
+import com.music.fm.ui.component.ThinProgressLine
+import com.music.fm.ui.component.ThinSeekSlider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -307,10 +310,12 @@ fun PlayScreen(
 
         // ── 进度条（TV：一行式 快退 / 当前时间 / 进度 / 总时长 / 快进；TV 用按钮快进快退，避免依赖拖拽） ──
         if (isTv) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier
+                    .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 40.dp, vertical = 4.dp),
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -322,18 +327,12 @@ fun PlayScreen(
                     compact = true,
                 )
                 Text(formatTime(positionSec), fontSize = 13.sp, color = LumioFontLabel)
-                LinearProgressIndicator(
-                    progress = {
-                        if (state.durationMs > 0) {
-                            (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-                        } else 0f
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = LumioPrimary,
-                    trackColor = LumioPrimaryLight600.copy(alpha = 0.6f),
+                ThinProgressLine(
+                    progress = if (state.durationMs > 0) {
+                        state.positionMs.toFloat() / state.durationMs.toFloat()
+                    } else 0f,
+                    modifier = Modifier.weight(1f),
+                    dotRadius = 6.dp,
                 )
                 Text(formatTime(durationSec), fontSize = 13.sp, color = LumioFontLabel)
                 LxIconButton(
@@ -348,33 +347,40 @@ fun PlayScreen(
                     compact = true,
                 )
             }
+            }
         } else {
-            Slider(
-                value = if (seeking > 0f) seeking else state.positionMs.toFloat(),
-                onValueChange = { seeking = it },
-                onValueChangeFinished = {
-                    onSeek(seeking.toLong())
-                    seeking = 0f
-                },
-                valueRange = 0f..(state.durationMs.coerceAtLeast(1)).toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = LumioPrimary,
-                    activeTrackColor = LumioPrimary,
-                    inactiveTrackColor = LumioPrimaryLight600.copy(alpha = 0.6f),
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .lxFocusRing(shape = RoundedCornerShape(12.dp))
-                    .padding(horizontal = 16.dp),
-            )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(formatTime(positionSec), fontSize = 12.sp, color = LumioFontLabel)
-                Text(formatTime(durationSec), fontSize = 12.sp, color = LumioFontLabel)
+            // 手机：左右各 36dp 稍短；平板（横屏）：限宽 440dp 居中，更短
+            val barModifier = if (adaptive.twoPane) {
+                Modifier.widthIn(max = 440.dp).fillMaxWidth()
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            val barSide = if (adaptive.twoPane) 16.dp else 36.dp
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(modifier = barModifier) {
+                    ThinSeekSlider(
+                        value = if (seeking > 0f) seeking else state.positionMs.toFloat(),
+                        onValueChange = { seeking = it },
+                        onValueChangeFinished = {
+                            onSeek(seeking.toLong())
+                            seeking = 0f
+                        },
+                        valueRange = 0f..(state.durationMs.coerceAtLeast(1)).toFloat(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .lxFocusRing(shape = RoundedCornerShape(12.dp))
+                            .padding(horizontal = barSide),
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = barSide + 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(formatTime(positionSec), fontSize = 12.sp, color = LumioFontLabel)
+                        Text(formatTime(durationSec), fontSize = 12.sp, color = LumioFontLabel)
+                    }
+                }
             }
         }
 
