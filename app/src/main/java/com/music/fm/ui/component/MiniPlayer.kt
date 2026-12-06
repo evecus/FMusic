@@ -143,15 +143,6 @@ fun MiniPlayer(
                 }
                 Spacer(Modifier.width(4.dp))
             }
-            if (state.durationMs > 0) {
-                ThinProgressLine(
-                    progress = state.positionMs.toFloat() / state.durationMs.toFloat(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 22.dp, end = 22.dp, bottom = 6.dp),
-                    dotRadius = if (adaptive.isTv) 5.dp else 4.dp,
-                )
-            }
         }
     }
 }

@@ -313,7 +313,7 @@ fun PlayScreen(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier
-                    .widthIn(max = 560.dp)
+                    .widthIn(max = 900.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -349,9 +349,9 @@ fun PlayScreen(
             }
             }
         } else {
-            // 手机：左右各 36dp 稍短；平板（横屏）：限宽 440dp 居中，更短
+            // 手机：左右各 36dp 稍短；平板（横屏）：限宽 680dp 居中
             val barModifier = if (adaptive.twoPane) {
-                Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                Modifier.widthIn(max = 680.dp).fillMaxWidth()
             } else {
                 Modifier.fillMaxWidth()
             }
