@@ -26,8 +26,19 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { }
 
+    // Android 13+ 通知权限：用于通知栏播放条 / 锁屏 / 灵动岛（流体云）显示
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         // 下载缺少存储权限时，由下载仓库通知这里去申请
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

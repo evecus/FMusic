@@ -8,7 +8,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.DefaultMediaNotificationProvider
 import com.music.fm.MainActivity
+import com.music.fm.R
 
 /**
  * 播放服务：Media3 MediaSessionService + ExoPlayer。
@@ -43,6 +45,10 @@ class PlaybackService : MediaSessionService() {
             0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        // 通知小图标：白色音符剪影（状态栏 / 灵动岛小图标需要单色透明图）
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_music) },
         )
         mediaSession = MediaSession.Builder(this, exo)
             .setSessionActivity(activityIntent)

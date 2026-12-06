@@ -2,7 +2,12 @@ package com.music.fm.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Bundle
+import androidx.core.graphics.drawable.toBitmap
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -304,6 +309,47 @@ class PlayerRepository(
             c?.prepare()
             c?.play()
         }
+        attachArtwork(info, url)
+    }
+
+    /**
+     * 异步补封面：通知栏 / 锁屏 / 厂商灵动岛（如 OriginOS 流体云）都读 MediaSession 元数据里的封面。
+     * 先起播不等封面；封面下载并压缩成 JPEG 字节后，用 replaceMediaItem 原位更新当前条目
+     * （只改元数据，ExoPlayer 不会重新缓冲，播放不中断）。
+     */
+    private fun attachArtwork(info: MusicInfo, url: MusicUrl) {
+        scope.launch {
+            val picUrl = loadPic(info)?.takeIf { it.isNotBlank() } ?: info.img?.takeIf { it.isNotBlank() }
+                ?: return@launch
+            val bytes = loadArtworkBytes(picUrl) ?: return@launch
+            withContext(Dispatchers.Main) {
+                val c = controller ?: return@withContext
+                // 期间已切歌则丢弃
+                if (c.currentMediaItem?.mediaId != info.uniqueKey) return@withContext
+                c.replaceMediaItem(
+                    c.currentMediaItemIndex,
+                    buildMediaItem(info, url, artworkBytes = bytes, artworkUrl = picUrl),
+                )
+            }
+        }
+    }
+
+    /** 下载封面并缩放到 ≤512px、压缩为 JPEG（经 Binder 传给播放服务，需控制体积） */
+    private suspend fun loadArtworkBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val result = ImageLoader(context).execute(
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .allowHardware(false)
+                    .size(512)
+                    .build(),
+            ) as? SuccessResult ?: return@runCatching null
+            val bmp = result.drawable.toBitmap()
+            java.io.ByteArrayOutputStream().use { out ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                out.toByteArray()
+            }
+        }.getOrNull()
     }
 
     // ── 播放失败自动换源（移植 lx-music handleGetOnlineMusicUrl + getOnlineOtherSourceMusicUrl）──
@@ -399,7 +445,12 @@ class PlayerRepository(
             ?: emptyList()
     }.getOrDefault(emptyList())
 
-    private fun buildMediaItem(info: MusicInfo, url: MusicUrl): MediaItem {
+    private fun buildMediaItem(
+        info: MusicInfo,
+        url: MusicUrl,
+        artworkBytes: ByteArray? = null,
+        artworkUrl: String? = null,
+    ): MediaItem {
         val extras = Bundle().apply {
             putString(EXTRA_MUSIC_JSON, info.toJson())
             putString(EXTRA_MUSIC_URL, url.url)
@@ -412,6 +463,12 @@ class PlayerRepository(
             .setIsBrowsable(false)
             .setIsPlayable(true)
             .setExtras(extras)
+            .apply {
+                if (artworkBytes != null) {
+                    setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                }
+                if (!artworkUrl.isNullOrBlank()) setArtworkUri(android.net.Uri.parse(artworkUrl))
+            }
             .build()
         return MediaItem.Builder()
             .setMediaId(info.uniqueKey)
