@@ -93,6 +93,7 @@ import com.music.fm.player.PlayerUiState
 import com.music.fm.ui.adaptive.LocalAdaptive
 import com.music.fm.ui.adaptive.ProvideAdaptive
 import com.music.fm.ui.component.AddToListDialog
+import com.music.fm.ui.component.CoverDisc
 import com.music.fm.ui.component.MiniPlayer
 import com.music.fm.ui.component.MvLoadingDialog
 import com.music.fm.ui.component.MvPlayerDialog
@@ -233,6 +234,10 @@ private fun MainScaffold(
     playerState: PlayerUiState,
     modifier: Modifier = Modifier,
 ) {
+    // 当前歌曲封面：优先取 PlayViewModel 解析出的封面，未就绪时回退到曲目自带 img
+    val playExtra by playViewModel.extra.collectAsState()
+    val coverUrl = playExtra.coverUrl ?: playerState.current?.img
+
     // “收藏到歌单”弹窗目标（搜索/排行/歌单行的收藏按钮触发）
     var addToListTarget by remember { mutableStateOf<MusicInfo?>(null) }
     val myListsState by myListViewModel.uiState.collectAsState()
@@ -502,6 +507,7 @@ private fun MainScaffold(
                     state = playerState,
                     onToggle = playViewModel::togglePlay,
                     onClick = { navController.navigate("play") { launchSingleTop = true } },
+                    coverUrl = coverUrl,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -538,6 +544,7 @@ private fun MainScaffold(
                     navFocus = navFocus,
                     isTv = adaptive.isTv,
                     playerState = playerState,
+                    coverUrl = coverUrl,
                     loading = playerState.loading,
                     onSelect = { navigateTab(navController, it) },
                     onToggle = playViewModel::togglePlay,
@@ -724,6 +731,7 @@ private fun MainScaffold(
                         state = playerState,
                         onToggle = playViewModel::togglePlay,
                         onClick = { navController.navigate("play") { launchSingleTop = true } },
+                        coverUrl = coverUrl,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(start = 64.dp, end = 64.dp, top = 10.dp, bottom = 10.dp),
@@ -964,6 +972,7 @@ private fun SideNavBar(
     navFocus: FocusRequester,
     isTv: Boolean,
     playerState: PlayerUiState,
+    coverUrl: String?,
     loading: Boolean,
     onSelect: (String) -> Unit,
     onToggle: () -> Unit,
@@ -977,6 +986,7 @@ private fun SideNavBar(
             currentRoute = currentRoute,
             navFocus = navFocus,
             playerState = playerState,
+            coverUrl = coverUrl,
             onSelect = onSelect,
             onOpenPlay = onOpenPlay,
             modifier = modifier,
@@ -1015,41 +1025,46 @@ private fun SideNavBar(
     }
 }
 
-/** TV 导航轨道：收起 96dp（仅图标）↔ 焦点进入时展开 248dp（图标 + 文字），展开部分覆盖在内容之上 */
+/**
+ * TV 导航轨道：收起 96dp（仅图标）↔ 焦点进入时展开 248dp（图标 + 文字）。
+ * 展开宽度真实参与布局：右侧内容区（weight(1f)）随之被推开，不再被展开的导航栏遮挡。
+ */
 @Composable
 private fun TvSideRail(
     currentRoute: String,
     navFocus: FocusRequester,
     playerState: PlayerUiState,
+    coverUrl: String?,
     onSelect: (String) -> Unit,
     onOpenPlay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val railWidth by animateDpAsState(if (expanded) 248.dp else 96.dp, label = "tvRailWidth")
-    // 外层固定占 96dp 布局宽度，展开部分借 unbounded + zIndex 浮在内容上方
+    val railWidth by animateDpAsState(
+        targetValue = if (expanded) 248.dp else 96.dp,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "tvRailWidth",
+    )
     Box(
         modifier = modifier
-            .width(96.dp)
+            .width(railWidth)
             .fillMaxHeight()
             .zIndex(1f),
     ) {
         Surface(
             modifier = Modifier
-                .wrapContentWidth(Alignment.Start, unbounded = true)
-                .width(railWidth)
-                .fillMaxHeight()
+                .fillMaxSize()
                 .onFocusChanged { expanded = it.hasFocus },
             color = Color.White,
             shape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
-            shadowElevation = if (expanded) 18.dp else 3.dp,
+            shadowElevation = 3.dp,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(vertical = 22.dp),
             ) {
-                TvPlayEntry(expanded = expanded, playerState = playerState, onOpenPlay = onOpenPlay)
+                TvPlayEntry(expanded = expanded, playerState = playerState, coverUrl = coverUrl, onOpenPlay = onOpenPlay)
                 Spacer(Modifier.height(18.dp))
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
@@ -1077,6 +1092,7 @@ private fun TvSideRail(
 private fun TvPlayEntry(
     expanded: Boolean,
     playerState: PlayerUiState,
+    coverUrl: String?,
     onOpenPlay: () -> Unit,
 ) {
     val info = playerState.current
@@ -1094,20 +1110,13 @@ private fun TvPlayEntry(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(LumioBrandBrush),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (info != null && playerState.isPlaying) Icons.Default.GraphicEq else Icons.Default.Album,
-                    contentDescription = "播放页",
-                    tint = Color.White,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
+            CoverDisc(
+                coverUrl = coverUrl,
+                contentDescription = "播放页",
+                size = 52.dp,
+                iconSize = 30.dp,
+                overlayIcon = if (info != null && playerState.isPlaying) Icons.Default.GraphicEq else Icons.Default.Album,
+            )
             if (expanded) {
                 Spacer(Modifier.width(12.dp))
                 Column {

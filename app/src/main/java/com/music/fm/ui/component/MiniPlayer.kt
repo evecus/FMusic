@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
@@ -47,6 +49,7 @@ fun MiniPlayer(
     onToggle: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    coverUrl: String? = null,
 ) {
     val info = state.current ?: return
     val adaptive = LocalAdaptive.current
@@ -80,20 +83,12 @@ fun MiniPlayer(
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (adaptive.isTv) 56.dp else 44.dp)
-                                .clip(CircleShape)
-                                .background(LumioBrandBrush),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Default.Album,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(if (adaptive.isTv) 32.dp else 26.dp),
-                            )
-                        }
+                        CoverDisc(
+                            coverUrl = coverUrl,
+                            contentDescription = info.name,
+                            size = if (adaptive.isTv) 56.dp else 44.dp,
+                            iconSize = if (adaptive.isTv) 32.dp else 26.dp,
+                        )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -159,6 +154,43 @@ fun MiniPlayer(
                     trackColor = LumioPrimaryLight600.copy(alpha = 0.5f),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 圆形封面：底层为品牌渐变 + 唱片图标（无封面 / 加载中 / 加载失败时显示），
+ * 上层为当前歌曲封面（居中裁剪为圆形）。迷你播放条与 TV 导航轨道的播放入口共用。
+ */
+@Composable
+fun CoverDisc(
+    coverUrl: String?,
+    contentDescription: String?,
+    size: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    overlayIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(LumioBrandBrush),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            overlayIcon ?: Icons.Default.Album,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(iconSize),
+        )
+        if (!coverUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
