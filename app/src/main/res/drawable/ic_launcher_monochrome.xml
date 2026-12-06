@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13+ 主题图标：单色剪影（唱片环 + 音符） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,54m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0 M54,54m-26,0a26,26 0,1 0,52 0a26,26 0,1 0,-52 0" />
+    <group android:pivotX="43.5" android:pivotY="64.5" android:rotation="-20">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M43.5,64.5m-6.6,0a6.6,5.2 0,1 1,13.2 0a6.6,5.2 0,1 1,-13.2 0" />
+    </group>
+    <group android:pivotX="64.5" android:pivotY="60.5" android:rotation="-20">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M64.5,60.5m-6.6,0a6.6,5.2 0,1 1,13.2 0a6.6,5.2 0,1 1,-13.2 0" />
+    </group>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M47.6,38.8L70.7,33.6L70.7,41.6L47.6,46.8Z M47.6,38.8h3.3v25.7h-3.3z M67.4,33.9h3.3v26.6h-3.3z" />
+</vector>
