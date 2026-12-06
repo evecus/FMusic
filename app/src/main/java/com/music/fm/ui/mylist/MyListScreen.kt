@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -98,10 +100,10 @@ import com.music.fm.ui.theme.LumioPrimary
  *
  *  - 歌单选择：方块 Grid（手机 2 列 / 平板 3~4 列 / TV 5 列，
  *    宽高比 1.2、圆角 8、浅底 + 主色粗体居中），
- *    长按卡片打开居中操作弹窗（新建 / 重命名 / 删除 + 取消；
+ *    长按卡片打开居中操作弹窗（播放全部 / 新建 / 重命名 / 删除 / 重新导入MV / 清空 + 取消；
  *    TV 为遥控器焦点落在卡片上长按确认键）；
  *  - 点击卡片进入独立歌曲列表页：双列、每页 10 首、底部分页条，
- *    顶栏含播放全部 / 清空 / 刷新MV，遥控器返回键回歌单 Grid（无界面返回按钮）。
+ *    顶栏不再放操作按钮（播放全部 / 清空 / 重新导入MV 收进长按歌单弹窗），遥控器返回键回歌单 Grid（无界面返回按钮）。
  */
 @Composable
 fun MyListScreen(
@@ -111,11 +113,11 @@ fun MyListScreen(
     onRenameList: (String, String) -> Unit,
     onRemoveList: (String) -> Unit,
     onPlay: (Int) -> Unit,
-    onPlayAll: () -> Unit,
+    onPlayAll: (String) -> Unit,
     onRemoveSong: (Int) -> Unit,
     onMoveSong: (Int, Int) -> Unit,
-    onClearList: () -> Unit,
-    onRefreshMv: () -> Unit,
+    onClearList: (String) -> Unit,
+    onRefreshMv: (String) -> Unit,
     onToastConsumed: () -> Unit,
     actions: com.music.fm.ui.component.SongRowActions,
     playingKey: String? = null,
@@ -132,12 +134,6 @@ fun MyListScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MyListMeta?>(null) }
     var removeTarget by remember { mutableStateOf<MyListMeta?>(null) }
-
-    // 是否存在 mv 字段缺失的网易/酷狗歌曲（mobile listMvRefresh 同款判断）
-    val hasMvMissing = state.songs.any { song ->
-        (song.source == "wy" || song.source == "kg") &&
-            (song.mv.isNullOrEmpty() || (song.source == "wy" && song.mv == "0"))
-    }
 
     LaunchedEffect(state.toast) {
         state.toast?.let {
@@ -156,7 +152,7 @@ fun MyListScreen(
             onRemoveSong = onRemoveSong,
             onMoveSong = onMoveSong,
             onClearList = onClearList,
-            onRefreshMv = if (hasMvMissing) onRefreshMv else null,
+            onRefreshMv = onRefreshMv,
             actions = actions,
             playingKey = playingKey,
             showGrid = tvShowGrid,
@@ -216,11 +212,11 @@ private fun MyListContent(
     adaptive: AdaptiveInfo,
     onSelectList: (String) -> Unit,
     onPlay: (Int) -> Unit,
-    onPlayAll: () -> Unit,
+    onPlayAll: (String) -> Unit,
     onRemoveSong: (Int) -> Unit,
     onMoveSong: (Int, Int) -> Unit,
-    onClearList: () -> Unit,
-    onRefreshMv: (() -> Unit)?,
+    onClearList: (String) -> Unit,
+    onRefreshMv: (String) -> Unit,
     actions: com.music.fm.ui.component.SongRowActions,
     playingKey: String?,
     showGrid: Boolean,
@@ -232,6 +228,7 @@ private fun MyListContent(
     modifier: Modifier = Modifier,
 ) {
     var menuTarget by remember { mutableStateOf<MyListMeta?>(null) }
+    var clearTarget by remember { mutableStateOf<MyListMeta?>(null) }
     val activeList = state.lists.firstOrNull { it.id == state.activeListId }
     // 只有“从歌曲页返回”时才把焦点交给第一张卡片，通过侧栏进入本页时不抢焦点
     var hadDetail by remember { mutableStateOf(false) }
@@ -244,16 +241,8 @@ private fun MyListContent(
                 title = "收藏",
                 onMenu = onOpenDrawer,
                 actions = {
-                    if (adaptive.isTv) {
-                        LxIconButton(
-                            onClick = onCreate,
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "新建歌单",
-                        )
-                    } else {
-                        // 手机 / 平板：文字按钮「新增」，靠右
-                        LumioHeaderTextButton(text = "新增", onClick = onCreate)
-                    }
+                    // 三端统一：文字按钮「新增」，靠右
+                    LumioHeaderTextButton(text = "新增", onClick = onCreate)
                 },
             )
             MyListGrid(
@@ -286,27 +275,6 @@ private fun MyListContent(
             actions = actions,
             playingKey = playingKey,
             onBack = { onShowGridChange(true) },
-            topBarActions = {
-                if (state.songs.isNotEmpty()) {
-                    if (onRefreshMv != null) {
-                        LxIconButton(
-                            onClick = onRefreshMv,
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = "重新导入MV信息",
-                        )
-                    }
-                    LxIconButton(
-                        onClick = onPlayAll,
-                        imageVector = Icons.Default.PlayCircle,
-                        contentDescription = "播放全部",
-                    )
-                    LxIconButton(
-                        onClick = onClearList,
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "清空",
-                    )
-                }
-            },
             rowExtraItems = { idx ->
                 listOf(
                     com.music.fm.ui.component.SongExtraMenuItem(
@@ -345,27 +313,6 @@ private fun MyListContent(
                 title = activeList?.name ?: "收藏",
                 subtitle = if (state.songs.isNotEmpty()) "${state.songs.size} 首" else null,
                 onBack = { onShowGridChange(true) },
-                actions = {
-                    if (state.songs.isNotEmpty()) {
-                        if (onRefreshMv != null) {
-                            LxIconButton(
-                                onClick = onRefreshMv,
-                                imageVector = Icons.Default.Sync,
-                                contentDescription = "重新导入MV信息",
-                            )
-                        }
-                        LxIconButton(
-                            onClick = onPlayAll,
-                            imageVector = Icons.Default.PlayCircle,
-                            contentDescription = "播放全部",
-                        )
-                        LxIconButton(
-                            onClick = onClearList,
-                            imageVector = Icons.Default.DeleteSweep,
-                            contentDescription = "清空",
-                        )
-                    }
-                },
             )
             if (adaptive.twoPane) {
                 // 平板：双列
@@ -426,6 +373,28 @@ private fun MyListContent(
             onRemove = {
                 menuTarget = null
                 onRemove(target)
+            },
+            onPlayAll = {
+                menuTarget = null
+                onPlayAll(target.id)
+            },
+            onRefreshMv = {
+                menuTarget = null
+                onRefreshMv(target.id)
+            },
+            onClear = {
+                menuTarget = null
+                clearTarget = target
+            },
+        )
+    }
+    clearTarget?.let { target ->
+        ClearListDialog(
+            name = target.name,
+            onDismiss = { clearTarget = null },
+            onConfirm = {
+                onClearList(target.id)
+                clearTarget = null
             },
         )
     }
@@ -538,6 +507,9 @@ private fun ListActionDialog(
     onCreate: () -> Unit,
     onRename: () -> Unit,
     onRemove: () -> Unit,
+    onPlayAll: () -> Unit,
+    onRefreshMv: () -> Unit,
+    onClear: () -> Unit,
 ) {
     LumioDialog(
         onDismiss = onDismiss,
@@ -546,11 +518,21 @@ private fun ListActionDialog(
             LumioButton(text = "取消", onClick = onDismiss, style = LumioButtonStyle.TEXT)
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LumioButton(
+                text = "播放全部",
+                icon = Icons.Default.PlayCircle,
+                onClick = onPlayAll,
+                modifier = Modifier.fillMaxWidth(),
+            )
             LumioButton(
                 text = "新建歌单",
                 icon = Icons.Default.Add,
                 onClick = onCreate,
+                style = LumioButtonStyle.TONAL,
                 modifier = Modifier.fillMaxWidth(),
             )
             LumioButton(
@@ -566,6 +548,20 @@ private fun ListActionDialog(
                 icon = Icons.Default.Delete,
                 onClick = onRemove,
                 enabled = !list.builtin,
+                style = LumioButtonStyle.OUTLINED,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LumioButton(
+                text = "重新导入MV信息",
+                icon = Icons.Default.Sync,
+                onClick = onRefreshMv,
+                style = LumioButtonStyle.OUTLINED,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LumioButton(
+                text = "清空歌单",
+                icon = Icons.Default.DeleteSweep,
+                onClick = onClear,
                 style = LumioButtonStyle.OUTLINED,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -608,6 +604,24 @@ private fun NameInputDialog(
                 .fillMaxWidth()
                 .focusRequester(focusRequester),
         )
+    }
+}
+
+@Composable
+private fun ClearListDialog(
+    name: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    LumioDialog(
+        onDismiss = onDismiss,
+        title = "清空歌单",
+        actions = {
+            LumioButton(text = "取消", onClick = onDismiss, style = LumioButtonStyle.TEXT)
+            LumioButton(text = "清空", onClick = onConfirm)
+        },
+    ) {
+        Text("确定清空「$name」内的所有歌曲吗？", color = LumioFont, fontSize = 15.sp)
     }
 }
 

@@ -531,20 +531,24 @@ fun LumioHeaderTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isTv = LocalAdaptive.current.isTv
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.padding(end = 10.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.padding(end = if (isTv) 12.dp else 10.dp),
+        shape = RoundedCornerShape(if (isTv) 22.dp else 18.dp),
         color = LumioPrimaryLight900,
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            fontSize = 15.sp,
+            fontSize = if (isTv) 18.sp else 15.sp,
             fontWeight = FontWeight.Bold,
             color = LumioPrimary,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = if (isTv) 22.dp else 16.dp,
+                vertical = if (isTv) 10.dp else 8.dp,
+            ),
         )
     }
 }

@@ -444,7 +444,7 @@ private fun MainScaffold(
                             onPlayAll = myListViewModel::playAll,
                             onRemoveSong = myListViewModel::removeSongAt,
                             onMoveSong = myListViewModel::moveSongAt,
-                            onClearList = myListViewModel::clearActiveList,
+                            onClearList = myListViewModel::clearList,
                             onToastConsumed = myListViewModel::consumeToast,
                             actions = songActions,
                             playingKey = playerState.current?.uniqueKey,
@@ -640,7 +640,7 @@ private fun MainScaffold(
                             onPlayAll = myListViewModel::playAll,
                             onRemoveSong = myListViewModel::removeSongAt,
                             onMoveSong = myListViewModel::moveSongAt,
-                            onClearList = myListViewModel::clearActiveList,
+                            onClearList = myListViewModel::clearList,
                             onToastConsumed = myListViewModel::consumeToast,
                             actions = songActions,
                             playingKey = playerState.current?.uniqueKey,
@@ -983,8 +983,8 @@ private fun SideNavBar(
 }
 
 /**
- * TV 导航轨道：收起 96dp（仅图标）↔ 焦点进入时展开 248dp（图标 + 文字）。
- * 展开宽度真实参与布局：右侧内容区（weight(1f)）随之被推开，不再被展开的导航栏遮挡。
+ * TV 导航轨道：固定 96dp 小尺寸，焦点移动时不再展开 / 放大宽度，不遮挡也不挤压右侧内容。
+ * 顶部为圆形「播放页」入口（仅图标 / 封面），其下每个导航项为「图标 + 下方文字」。
  */
 @Composable
 private fun TvSideRail(
@@ -996,22 +996,14 @@ private fun TvSideRail(
     onOpenPlay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val railWidth by animateDpAsState(
-        targetValue = if (expanded) 248.dp else 96.dp,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
-        label = "tvRailWidth",
-    )
     Box(
         modifier = modifier
-            .width(railWidth)
+            .width(96.dp)
             .fillMaxHeight()
             .zIndex(1f),
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .onFocusChanged { expanded = it.hasFocus },
+            modifier = Modifier.fillMaxSize(),
             color = Color.White,
             shape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
             shadowElevation = 3.dp,
@@ -1020,22 +1012,20 @@ private fun TvSideRail(
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                TvPlayEntry(expanded = expanded, playerState = playerState, coverUrl = coverUrl, onOpenPlay = onOpenPlay)
+                TvPlayEntry(playerState = playerState, coverUrl = coverUrl, onOpenPlay = onOpenPlay)
                 Spacer(Modifier.height(18.dp))
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
-                    NavItemRow(
+                    NavItemColumn(
                         tab = tab,
                         selected = selected,
-                        showLabel = expanded,
                         onClick = { onSelect(tab.route) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 3.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                             .then(if (selected) Modifier.focusRequester(navFocus) else Modifier),
-                        vertical = 15.dp,
-                        iconSize = 28.dp,
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -1044,10 +1034,51 @@ private fun TvSideRail(
     }
 }
 
-/** TV 导航轨道顶部的「正在播放」入口：渐变唱片图标，展开时显示曲目与歌手 */
+/** TV 导航项：图标在上、文字在下（竖排），选中为浅主色底 + 主色图文 */
+@Composable
+private fun NavItemColumn(
+    tab: NavTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tint = if (selected) LumioPrimary else LumioFontLabel
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) LumioPrimaryLight900 else Color.Transparent,
+        contentAlignment = Alignment.Center,
+        focusedScale = 1.04f,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                tab.icon,
+                contentDescription = tab.label,
+                tint = tint,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                tab.label,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) LumioPrimaryDark100 else LumioFont,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/** TV 导航轨道顶部的「播放页」入口：只显示一个圆形图标（有封面时显示封面） */
 @Composable
 private fun TvPlayEntry(
-    expanded: Boolean,
     playerState: PlayerUiState,
     coverUrl: String?,
     onOpenPlay: () -> Unit,
@@ -1055,45 +1086,17 @@ private fun TvPlayEntry(
     val info = playerState.current
     FocusSurface(
         onClick = onOpenPlay,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp),
-        shape = RoundedCornerShape(22.dp),
-        focusedScale = 1.04f,
+        modifier = Modifier.size(64.dp),
+        shape = CircleShape,
+        contentAlignment = Alignment.Center,
+        focusedScale = 1.08f,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CoverDisc(
-                coverUrl = coverUrl,
-                contentDescription = "播放页",
-                size = 52.dp,
-                iconSize = 30.dp,
-                overlayIcon = if (info != null && playerState.isPlaying) Icons.Default.GraphicEq else Icons.Default.Album,
-            )
-            if (expanded) {
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(
-                        info?.name ?: "播放页",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = LumioFont,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Text(
-                        info?.singer ?: "点击进入",
-                        fontSize = 12.sp,
-                        color = LumioFontLabel,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
+        CoverDisc(
+            coverUrl = coverUrl,
+            contentDescription = "播放页",
+            size = 52.dp,
+            iconSize = 30.dp,
+            overlayIcon = if (info != null && playerState.isPlaying) Icons.Default.GraphicEq else Icons.Default.Album,
+        )
     }
 }

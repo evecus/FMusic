@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,7 +120,17 @@ class MyListViewModel(app: Application) : AndroidViewModel(app) {
         playerRepository.playList(songs, index)
     }
 
-    fun playAll() = playAt(0)
+    /** 播放指定歌单的全部歌曲（长按歌单菜单；歌单不必是当前激活歌单） */
+    fun playAll(listId: String) {
+        viewModelScope.launch {
+            val songs = repo.songsOf(listId).first()
+            if (songs.isEmpty()) {
+                _uiState.value = _uiState.value.copy(toast = "歌单为空")
+            } else {
+                playerRepository.playList(songs, 0)
+            }
+        }
+    }
 
     /** 当前歌单内的移除 */
     fun removeSongAt(index: Int) {
@@ -131,9 +142,10 @@ class MyListViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.moveSong(_uiState.value.activeListId, index, delta) }
     }
 
-    fun clearActiveList() {
+    /** 清空指定歌单 */
+    fun clearList(listId: String) {
         viewModelScope.launch {
-            repo.clearList(_uiState.value.activeListId)
+            repo.clearList(listId)
             _uiState.value = _uiState.value.copy(toast = "已清空")
         }
     }
@@ -159,17 +171,17 @@ class MyListViewModel(app: Application) : AndroidViewModel(app) {
      * 补全当前歌单内网易/酷狗歌曲缺失的 mv 字段，使播放MV/下载MV菜单可用。
      * 拉取成功但源本身没有 MV 的歌曲不写入（保持无 MV 状态）。
      */
-    fun refreshMvInfo() {
+    fun refreshMvInfo(listId: String) {
         if (refreshingMv) return
-        val listId = _uiState.value.activeListId
-        val targets = _uiState.value.songs.filter { isMvMissing(it) }
-        if (targets.isEmpty()) {
-            toast("列表内没有需要重新导入的网易/酷狗歌曲")
-            return
-        }
         refreshingMv = true
-        toast("开始重新拉取 ${targets.size} 首歌曲的信息...")
         viewModelScope.launch {
+            val targets = repo.songsOf(listId).first().filter { isMvMissing(it) }
+            if (targets.isEmpty()) {
+                refreshingMv = false
+                toast("列表内没有需要重新导入的网易/酷狗歌曲")
+                return@launch
+            }
+            toast("开始重新拉取 ${targets.size} 首歌曲的信息...")
             var updated = 0
             var failed = 0
             try {
