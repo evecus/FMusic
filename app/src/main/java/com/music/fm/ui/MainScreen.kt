@@ -892,57 +892,14 @@ private fun NavItemRow(
     }
 }
 
-/** 品牌头部：渐变底 + 唱片图标 + 应用名 */
-@Composable
-private fun BrandHeader(modifier: Modifier = Modifier, topInset: Boolean = false) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(LumioBrandBrush)
-            .then(if (topInset) Modifier.statusBarsPadding() else Modifier)
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Default.Album,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(30.dp),
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(
-                "FMusic",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-            Text(
-                "听见更好的音乐",
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.85f),
-            )
-        }
-    }
-}
-
-/** 手机抽屉导航内容：渐变品牌头部 + 导航项（点击进入对应页面并关闭抽屉） */
+/** 手机抽屉导航内容：导航项（点击进入对应页面并关闭抽屉） */
 @Composable
 private fun NavDrawerContent(
     currentRoute: String,
     onSelect: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxHeight()) {
-        BrandHeader(topInset = true)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.statusBarsPadding().height(16.dp))
         tabs.forEach { tab ->
             NavItemRow(
                 tab = tab,
@@ -961,7 +918,7 @@ private fun NavDrawerContent(
 
 /**
  * 平板 / TV 左侧导航栏。
- *  - 平板：渐变品牌头部 + 导航项，悬浮迷你条在内容区底部，状态栏/手势条正常避让；
+ *  - 平板：纯导航项，悬浮迷你条在内容区底部，状态栏/手势条正常避让；
  *  - TV  ：Compose for TV 风格的「收起 / 展开」导航轨道 —— 平时只露出图标（96dp），
  *          遥控器焦点进入时向右展开显示文字（覆盖在内容之上，不挤压内容布局）；
  *          顶部为「正在播放」入口（进入播放页），全屏沉浸。
@@ -1003,8 +960,7 @@ private fun SideNavBar(
                 .width(220.dp)
                 .fillMaxHeight(),
         ) {
-            BrandHeader(topInset = true)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.statusBarsPadding().height(16.dp))
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
                 NavItemRow(
