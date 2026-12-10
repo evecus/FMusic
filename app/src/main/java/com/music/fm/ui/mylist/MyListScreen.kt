@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
@@ -121,6 +122,9 @@ fun MyListScreen(
     onRefreshMv: (String) -> Unit,
     onExportList: (String, android.net.Uri) -> Unit,
     onExportListToDownloads: (String, String) -> Unit,
+    onImportList: (android.net.Uri) -> Unit,
+    /** TV 无系统文件选择器时打开应用内文件选择页；非 TV 传 null */
+    onOpenImportFilePicker: (() -> Unit)? = null,
     onToastConsumed: () -> Unit,
     actions: com.music.fm.ui.component.SongRowActions,
     playingKey: String? = null,
@@ -158,6 +162,8 @@ fun MyListScreen(
             onRefreshMv = onRefreshMv,
             onExportList = onExportList,
             onExportListToDownloads = onExportListToDownloads,
+            onImportList = onImportList,
+            onOpenImportFilePicker = onOpenImportFilePicker,
             actions = actions,
             playingKey = playingKey,
             showGrid = tvShowGrid,
@@ -224,6 +230,8 @@ private fun MyListContent(
     onRefreshMv: (String) -> Unit,
     onExportList: (String, android.net.Uri) -> Unit,
     onExportListToDownloads: (String, String) -> Unit,
+    onImportList: (android.net.Uri) -> Unit,
+    onOpenImportFilePicker: (() -> Unit)?,
     actions: com.music.fm.ui.component.SongRowActions,
     playingKey: String?,
     showGrid: Boolean,
@@ -247,6 +255,9 @@ private fun MyListContent(
         exportListId = null
         if (uri != null && id != null) onExportList(id, uri)
     }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(onImportList) }
     val activeList = state.lists.firstOrNull { it.id == state.activeListId }
     // 只有“从歌曲页返回”时才把焦点交给第一张卡片，通过侧栏进入本页时不抢焦点
     var hadDetail by remember { mutableStateOf(false) }
@@ -400,6 +411,18 @@ private fun MyListContent(
                 menuTarget = null
                 onRefreshMv(target.id)
             },
+            onImport = {
+                menuTarget = null
+                if (adaptive.isTv && onOpenImportFilePicker != null) {
+                    onOpenImportFilePicker()
+                } else {
+                    runCatching { importLauncher.launch(arrayOf("*/*")) }.onFailure {
+                        android.widget.Toast.makeText(
+                            context, "当前设备没有可用的文件选择器", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
             onExport = {
                 menuTarget = null
                 if (adaptive.isTv) {
@@ -543,6 +566,7 @@ private fun ListActionDialog(
     onRemove: () -> Unit,
     onPlayAll: () -> Unit,
     onRefreshMv: () -> Unit,
+    onImport: () -> Unit,
     onExport: () -> Unit,
     onClear: () -> Unit,
 ) {
@@ -590,6 +614,13 @@ private fun ListActionDialog(
                 text = "重新导入MV信息",
                 icon = Icons.Default.Sync,
                 onClick = onRefreshMv,
+                style = LumioButtonStyle.OUTLINED,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LumioButton(
+                text = "导入",
+                icon = Icons.Default.FileDownload,
+                onClick = onImport,
                 style = LumioButtonStyle.OUTLINED,
                 modifier = Modifier.fillMaxWidth(),
             )

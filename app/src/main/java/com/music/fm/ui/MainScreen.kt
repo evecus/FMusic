@@ -439,6 +439,7 @@ private fun MainScaffold(
                             onRefreshMv = myListViewModel::refreshMvInfo,
                             onExportList = myListViewModel::exportListToUri,
                             onExportListToDownloads = myListViewModel::exportListToDownloads,
+                            onImportList = myListViewModel::importListFromUri,
                             onSelectList = myListViewModel::selectList,
                             onCreateList = myListViewModel::createList,
                             onRenameList = myListViewModel::renameList,
@@ -637,6 +638,12 @@ private fun MainScaffold(
                             onRefreshMv = myListViewModel::refreshMvInfo,
                             onExportList = myListViewModel::exportListToUri,
                             onExportListToDownloads = myListViewModel::exportListToDownloads,
+                            onImportList = myListViewModel::importListFromUri,
+                            onOpenImportFilePicker = if (adaptive.isTv) {
+                                {
+                                    navController.navigate("filepicker_mylist") { launchSingleTop = true }
+                                }
+                            } else null,
                             onSelectList = myListViewModel::selectList,
                             onCreateList = myListViewModel::createList,
                             onRenameList = myListViewModel::renameList,
@@ -680,6 +687,17 @@ private fun MainScaffold(
                                 navController.popBackStack()
                             },
                             onDismiss = { navController.popBackStack() },
+                        )
+                    }
+                    composable("filepicker_mylist") {
+                        com.music.fm.ui.filepicker.FilePickerScreen(
+                            onFileSelected = { path ->
+                                myListViewModel.importListFromFile(path)
+                                navController.popBackStack()
+                            },
+                            onDismiss = { navController.popBackStack() },
+                            extensions = setOf("lxmc", "json"),
+                            title = "选择歌单备份文件（.lxmc）",
                         )
                     }
                     composable("filepicker_list") {

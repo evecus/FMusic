@@ -278,6 +278,42 @@ class MyListViewModel(app: Application) : AndroidViewModel(app) {
         return name
     }
 
+    // ── 导入 .lxmc 作为单独的新歌单 ──
+
+    /** 读取 SAF uri（手机 / 平板） */
+    fun importListFromUri(uri: Uri) = importListInternal {
+        getApplication<Application>().contentResolver.openInputStream(uri)
+            ?.use { it.readBytes() }
+            ?: throw IllegalArgumentException("无法读取文件")
+    }
+
+    /** 读取本地路径（TV 文件选择页） */
+    fun importListFromFile(path: String) = importListInternal {
+        val f = java.io.File(path)
+        if (!f.isFile || !f.canRead()) throw IllegalArgumentException("无法读取文件")
+        f.readBytes()
+    }
+
+    private fun importListInternal(reader: () -> ByteArray) {
+        viewModelScope.launch {
+            runCatching {
+                val bytes = withContext(Dispatchers.IO) { reader() }
+                val parsed = LxmcCodec.decodeBytes(bytes)
+                if (parsed.lists.isEmpty()) throw IllegalArgumentException("文件中没有可导入的歌单")
+                parsed to repo.importAsNewLists(parsed.lists)
+            }.onSuccess { (parsed, r) ->
+                val extra = buildString {
+                    if (r.truncated) append("，超出 2000 首已截断")
+                    if (r.listsSkipped > 0) append("，${r.listsSkipped} 个歌单因数量上限被跳过")
+                    if (parsed.skippedSongs > 0) append("，${parsed.skippedSongs} 首不支持的歌曲已忽略")
+                }
+                toast("已导入 ${r.lists} 个歌单，共 ${r.songs} 首歌曲$extra")
+            }.onFailure { e ->
+                toast("导入失败：${e.message}")
+            }
+        }
+    }
+
     private fun toast(msg: String) {
         mainHandler.post { Toast.makeText(getApplication(), msg, Toast.LENGTH_LONG).show() }
     }

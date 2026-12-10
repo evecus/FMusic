@@ -280,6 +280,38 @@ class MyListRepository(private val context: Context) {
         return ImportReport(listCount, songCount, truncated, skippedLists)
     }
 
+    /**
+     * 把导入的列表全部作为「新歌单」加入（不覆盖已有歌单）：每个列表生成新的 u_ id，
+     * 超出 [MAX_LISTS]/[MAX_SONGS_PER_LIST] 的部分被丢弃并在报告中标记。
+     */
+    suspend fun importAsNewLists(incoming: List<ImportList>): ImportReport {
+        var listCount = 0
+        var songCount = 0
+        var truncated = false
+        var skippedLists = 0
+        mutex.withLock {
+            context.myListStore.edit { prefs ->
+                val user = parseUserMetas(prefs[Keys.META]).toMutableList()
+                val base = System.currentTimeMillis()
+                for ((i, item) in incoming.withIndex()) {
+                    if (user.size >= MAX_LISTS) { skippedLists++; continue }
+                    var newId = "u_${base}_$i"
+                    while (user.any { it.id == newId }) newId += "x"
+                    user += MyListMeta(newId, item.name.ifBlank { "导入的歌单" }, false, item.sourceListId)
+                    val songs = if (item.songs.size > MAX_SONGS_PER_LIST) {
+                        truncated = true
+                        item.songs.take(MAX_SONGS_PER_LIST)
+                    } else item.songs
+                    prefs[Keys.songs(newId)] = songsToJson(songs)
+                    listCount++
+                    songCount += songs.size
+                }
+                prefs[Keys.META] = JsonArray(user.map { metaToJson(it) }).toString()
+            }
+        }
+        return ImportReport(listCount, songCount, truncated, skippedLists)
+    }
+
     // ── 序列化 ───────────────────────────────────────────────────
 
     private fun md5(s: String): String =
