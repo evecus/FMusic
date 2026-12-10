@@ -4,12 +4,15 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.DefaultMediaNotificationProvider
 import com.music.fm.MainActivity
+import com.music.fm.MusicApplication
 import com.music.fm.R
 
 /**
@@ -50,7 +53,13 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_music) },
         )
-        mediaSession = MediaSession.Builder(this, exo)
+        // ExoPlayer 内只有当前一首歌，播放队列由 PlayerRepository 维护。
+        // 用 ForwardingPlayer 声明「上一首 / 下一首」可用，并把它们转给 PlayerRepository，
+        // 通知栏 / 流体云 / 锁屏 / 耳机按键的切歌才会按播放列表切换（否则上一首只会从头重播）。
+        val queuePlayer = QueueForwardingPlayer(exo) {
+            (application as MusicApplication).graph.playerRepository
+        }
+        mediaSession = MediaSession.Builder(this, queuePlayer)
             .setSessionActivity(activityIntent)
             .build()
     }
@@ -74,4 +83,34 @@ class PlaybackService : MediaSessionService() {
         player = null
         super.onDestroy()
     }
+}
+
+@UnstableApi
+private class QueueForwardingPlayer(
+    player: Player,
+    private val repo: () -> PlayerRepository,
+) : ForwardingPlayer(player) {
+
+    private val skipCommands = Player.Commands.Builder()
+        .addAll(
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+        )
+        .build()
+
+    override fun getAvailableCommands(): Player.Commands =
+        Player.Commands.Builder().addAll(super.getAvailableCommands()).addAll(skipCommands).build()
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        availableCommands.contains(command)
+
+    override fun hasNextMediaItem(): Boolean = true
+    override fun hasPreviousMediaItem(): Boolean = true
+
+    override fun seekToNext() = repo().next()
+    override fun seekToNextMediaItem() = repo().next()
+    override fun seekToPrevious() = repo().previous()
+    override fun seekToPreviousMediaItem() = repo().previous()
 }
