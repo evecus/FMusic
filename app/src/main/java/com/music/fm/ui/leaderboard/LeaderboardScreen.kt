@@ -152,6 +152,8 @@ fun LeaderboardScreen(
                             label = Sources.label(source),
                             selected = state.source == source,
                             onClick = { onSourceChange(source) },
+                            modifier = if (adaptive.isTv) Modifier else Modifier.weight(1f),
+                            compact = !adaptive.isTv,
                         )
                     }
                 }

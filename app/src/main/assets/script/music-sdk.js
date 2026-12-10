@@ -17600,16 +17600,6 @@ const retryDelay = () => new Promise(resolve => setTimeout(resolve, RETRY_DELAY)
       tid: 'new',
       id: '7',
     },
-    {
-      name: '热藏',
-      tid: 'hot_collect',
-      id: '3',
-    },
-    {
-      name: '飙升',
-      tid: 'rise',
-      id: '8',
-    },
   ],
   cache: new Map(),
   regExps: {

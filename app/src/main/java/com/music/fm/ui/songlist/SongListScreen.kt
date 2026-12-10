@@ -6,6 +6,7 @@ import com.music.fm.ui.component.requestFocusWhenReady
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -268,6 +269,7 @@ private fun SongListGridContent(
                         selected = state.source == source,
                         onClick = { onSourceChange(source) },
                         modifier = Modifier.weight(1f),
+                        compact = true,
                     )
                 }
             }
@@ -278,14 +280,22 @@ private fun SongListGridContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                state.sortList.forEach { sort ->
-                    LumioTagPill(
-                        text = sort.name,
-                        selected = state.sortId == sort.id,
-                        onClick = { onSortChange(sort) },
-                    )
+                // 排序胶囊可横向滚动（酷狗等平台排序项较多），「打开」「筛选」固定在右侧，避免被挤成空白
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    state.sortList.forEach { sort ->
+                        LumioTagPill(
+                            text = sort.name,
+                            selected = state.sortId == sort.id,
+                            onClick = { onSortChange(sort) },
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
                 LumioTagPill(
                     text = "打开",
                     onClick = { showOpenDialog = true },

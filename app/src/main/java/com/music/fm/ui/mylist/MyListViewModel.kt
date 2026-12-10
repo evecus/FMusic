@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.music.fm.MusicApplication
+import android.net.Uri
+import com.music.fm.data.LxmcCodec
 import com.music.fm.data.MyListMeta
 import com.music.fm.data.MyListRepository
 import com.music.fm.data.model.MusicInfo
@@ -207,6 +209,75 @@ class MyListViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ── 导出单个歌单为 .lxmc（与设置页「导出列表」同格式，lx-music 互通） ──
+
+    private suspend fun buildLxmcBytes(listId: String): ByteArray {
+        val target = repo.snapshotAll().firstOrNull { it.id == listId }
+            ?: throw IllegalArgumentException("歌单不存在")
+        return LxmcCodec.encodeBytes(listOf(target))
+    }
+
+    /** 导出到 SAF 选定的 uri（手机 / 平板） */
+    fun exportListToUri(listId: String, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val bytes = buildLxmcBytes(listId)
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?.use { it.write(bytes) }
+                        ?: throw IllegalArgumentException("无法写入文件")
+                }
+            }.onSuccess {
+                toast("歌单导出成功")
+            }.onFailure { e ->
+                toast("导出失败：${e.message}")
+            }
+        }
+    }
+
+    /** 导出到系统「下载/FMusic」目录（TV 无 SAF 保存界面） */
+    fun exportListToDownloads(listId: String, listName: String) {
+        viewModelScope.launch {
+            runCatching {
+                val bytes = buildLxmcBytes(listId)
+                withContext(Dispatchers.IO) { saveToDownloads(bytes, exportFileName(listName)) }
+            }.onSuccess { name ->
+                toast("已导出到 下载/FMusic/$name")
+            }.onFailure { e ->
+                toast("导出失败：${e.message}")
+            }
+        }
+    }
+
+    private fun saveToDownloads(bytes: ByteArray, name: String): String {
+        val ctx = getApplication<Application>()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(
+                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS + "/FMusic",
+                )
+            }
+            val uri = ctx.contentResolver.insert(
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values,
+            ) ?: throw IllegalStateException("无法创建文件")
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("无法写入文件")
+        } else {
+            val dir = java.io.File(
+                android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS,
+                ),
+                "FMusic",
+            )
+            if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("无法创建目录")
+            java.io.File(dir, name).writeBytes(bytes)
+        }
+        return name
+    }
+
     private fun toast(msg: String) {
         mainHandler.post { Toast.makeText(getApplication(), msg, Toast.LENGTH_LONG).show() }
     }
@@ -214,4 +285,12 @@ class MyListViewModel(app: Application) : AndroidViewModel(app) {
     fun consumeToast() {
         _uiState.value = _uiState.value.copy(toast = null)
     }
+}
+
+/** 导出文件名：歌单名（去掉文件名非法字符）+ 时间戳 + .lxmc */
+fun exportFileName(listName: String): String {
+    val safe = listName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "list" }
+    val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+        .format(java.util.Date())
+    return "${safe}_$stamp.lxmc"
 }

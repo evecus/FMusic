@@ -437,6 +437,8 @@ private fun MainScaffold(
                         MyListScreen(
                             state = state,
                             onRefreshMv = myListViewModel::refreshMvInfo,
+                            onExportList = myListViewModel::exportListToUri,
+                            onExportListToDownloads = myListViewModel::exportListToDownloads,
                             onSelectList = myListViewModel::selectList,
                             onCreateList = myListViewModel::createList,
                             onRenameList = myListViewModel::renameList,
@@ -633,6 +635,8 @@ private fun MainScaffold(
                         MyListScreen(
                             state = state,
                             onRefreshMv = myListViewModel::refreshMvInfo,
+                            onExportList = myListViewModel::exportListToUri,
+                            onExportListToDownloads = myListViewModel::exportListToDownloads,
                             onSelectList = myListViewModel::selectList,
                             onCreateList = myListViewModel::createList,
                             onRenameList = myListViewModel::renameList,

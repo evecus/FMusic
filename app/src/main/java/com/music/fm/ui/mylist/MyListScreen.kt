@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
@@ -100,7 +101,7 @@ import com.music.fm.ui.theme.LumioPrimary
  *
  *  - 歌单选择：方块 Grid（手机 2 列 / 平板 3~4 列 / TV 5 列，
  *    宽高比 1.2、圆角 8、浅底 + 主色粗体居中），
- *    长按卡片打开居中操作弹窗（播放全部 / 新建 / 重命名 / 删除 / 重新导入MV / 清空 + 取消；
+ *    长按卡片打开居中操作弹窗（播放全部 / 新建 / 重命名 / 删除 / 重新导入MV / 导出 / 清空 + 取消；
  *    TV 为遥控器焦点落在卡片上长按确认键）；
  *  - 点击卡片进入独立歌曲列表页：双列、每页 10 首、底部分页条，
  *    顶栏不再放操作按钮（播放全部 / 清空 / 重新导入MV 收进长按歌单弹窗），遥控器返回键回歌单 Grid（无界面返回按钮）。
@@ -118,6 +119,8 @@ fun MyListScreen(
     onMoveSong: (Int, Int) -> Unit,
     onClearList: (String) -> Unit,
     onRefreshMv: (String) -> Unit,
+    onExportList: (String, android.net.Uri) -> Unit,
+    onExportListToDownloads: (String, String) -> Unit,
     onToastConsumed: () -> Unit,
     actions: com.music.fm.ui.component.SongRowActions,
     playingKey: String? = null,
@@ -153,6 +156,8 @@ fun MyListScreen(
             onMoveSong = onMoveSong,
             onClearList = onClearList,
             onRefreshMv = onRefreshMv,
+            onExportList = onExportList,
+            onExportListToDownloads = onExportListToDownloads,
             actions = actions,
             playingKey = playingKey,
             showGrid = tvShowGrid,
@@ -217,6 +222,8 @@ private fun MyListContent(
     onMoveSong: (Int, Int) -> Unit,
     onClearList: (String) -> Unit,
     onRefreshMv: (String) -> Unit,
+    onExportList: (String, android.net.Uri) -> Unit,
+    onExportListToDownloads: (String, String) -> Unit,
     actions: com.music.fm.ui.component.SongRowActions,
     playingKey: String?,
     showGrid: Boolean,
@@ -229,6 +236,17 @@ private fun MyListContent(
 ) {
     var menuTarget by remember { mutableStateOf<MyListMeta?>(null) }
     var clearTarget by remember { mutableStateOf<MyListMeta?>(null) }
+    // 导出：先记下要导出的歌单 id，SAF 选好保存位置后再写文件
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var exportListId by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts
+            .CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val id = exportListId
+        exportListId = null
+        if (uri != null && id != null) onExportList(id, uri)
+    }
     val activeList = state.lists.firstOrNull { it.id == state.activeListId }
     // 只有“从歌曲页返回”时才把焦点交给第一张卡片，通过侧栏进入本页时不抢焦点
     var hadDetail by remember { mutableStateOf(false) }
@@ -382,6 +400,22 @@ private fun MyListContent(
                 menuTarget = null
                 onRefreshMv(target.id)
             },
+            onExport = {
+                menuTarget = null
+                if (adaptive.isTv) {
+                    onExportListToDownloads(target.id, target.name)
+                } else {
+                    exportListId = target.id
+                    runCatching {
+                        exportLauncher.launch(com.music.fm.ui.mylist.exportFileName(target.name))
+                    }.onFailure {
+                        exportListId = null
+                        android.widget.Toast.makeText(
+                            context, "当前设备没有可用的文件选择器", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
             onClear = {
                 menuTarget = null
                 clearTarget = target
@@ -509,6 +543,7 @@ private fun ListActionDialog(
     onRemove: () -> Unit,
     onPlayAll: () -> Unit,
     onRefreshMv: () -> Unit,
+    onExport: () -> Unit,
     onClear: () -> Unit,
 ) {
     LumioDialog(
@@ -555,6 +590,13 @@ private fun ListActionDialog(
                 text = "重新导入MV信息",
                 icon = Icons.Default.Sync,
                 onClick = onRefreshMv,
+                style = LumioButtonStyle.OUTLINED,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LumioButton(
+                text = "导出",
+                icon = Icons.Default.FileUpload,
+                onClick = onExport,
                 style = LumioButtonStyle.OUTLINED,
                 modifier = Modifier.fillMaxWidth(),
             )
