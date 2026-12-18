@@ -283,18 +283,90 @@ class DownloadRepository(
 
     // ── 歌曲下载 ─────────────────────────────────────────────────
 
-    private suspend fun downloadSong(task: DownloadTask) = withContext(Dispatchers.IO) {
-        val urlJson = jsController.musicUrl(task.source, task.musicInfoJson, task.quality)
+    /** 取到的下载地址：实际使用的音源 / 音质（换源或降级后与任务原值不同） */
+    private class ResolvedUrl(val url: String, val source: String, val quality: String)
+
+    private fun fetchSongUrl(source: String, musicInfoJson: String, quality: String): String {
+        val urlJson = jsController.musicUrl(source, musicInfoJson, quality)
         val url = MusicUrl.parse(urlJson)?.url
-            ?: throw IllegalStateException("获取下载地址失败")
+        if (url.isNullOrEmpty()) throw IllegalStateException("获取下载地址失败")
+        return url
+    }
+
+    /**
+     * 取下载地址：
+     *  1. 原音源 + 原音质，失败重试（最多 3 次，间隔 800ms × 次数）；
+     *  2. 仍失败且开启「自动换源」→ 到其它平台找同一首歌，逐个平台尝试，每个平台只试一次，
+     *     音质按「目标音质 → 候选平台支持的更低高品质（最接近）→ 128k」降级。
+     */
+    private suspend fun resolveSongUrl(task: DownloadTask, autoToggle: Boolean): ResolvedUrl {
+        val firstError: Throwable = try {
+            val url = retryOption("获取下载地址") {
+                fetchSongUrl(task.source, task.musicInfoJson, task.quality)
+            }
+            return ResolvedUrl(url, task.source, task.quality)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            e
+        }
+        if (!autoToggle) throw firstError
+
+        update(task.id) { it.copy(speed = "正在切换音源…") }
+        val failedInfoJson = runCatching {
+            MusicInfo.parse(
+                kotlinx.serialization.json.Json.parseToJsonElement(task.musicInfoJson).jsonObject,
+                task.source,
+            )?.toJson()
+        }.getOrNull() ?: task.musicInfoJson
+        val candidates = try {
+            com.music.fm.data.SourceToggle.parseCandidates(jsController.findMusic(failedInfoJson))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            android.util.Log.w("DownloadRepository", "查找其它音源失败", e)
+            emptyList()
+        }
+        val tried = mutableSetOf(task.source)
+        for (candidate in candidates) {
+            if (!tried.add(candidate.source)) continue
+            for (q in com.music.fm.data.SourceToggle.candidateQualities(candidate, task.quality)) {
+                try {
+                    val url = fetchSongUrl(candidate.source, candidate.toJson(), q)
+                    val label = com.music.fm.data.model.Sources.label(candidate.source)
+                    setToast(
+                        if (q == task.quality) "原音源获取失败，已切换到 $label 下载"
+                        else "原音源获取失败，已切换到 $label 下载（音质降级为 ${com.music.fm.data.model.Qualitys.label(q)}）",
+                    )
+                    return ResolvedUrl(url, candidate.source, q)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    android.util.Log.w("DownloadRepository", "换源 ${candidate.source}/$q 取址失败", e)
+                }
+            }
+        }
+        throw IllegalStateException("获取下载地址失败：原音源重试 3 次及切换其它音源均失败")
+    }
+
+    private suspend fun downloadSong(originTask: DownloadTask) = withContext(Dispatchers.IO) {
+        val settings = settingsRepository.settings.first()
+        val resolved = resolveSongUrl(originTask, settings.autoToggleSourceDownload)
+        val url = resolved.url
+        // 音质降级后扩展名要跟着变（flac → mp3），否则文件内容与扩展名不符
+        val task = if (resolved.quality != originTask.quality) {
+            val ext = if (resolved.quality.startsWith("flac")) "flac" else "mp3"
+            val newName = originTask.fileName.substringBeforeLast('.') + ".$ext"
+            originTask.copy(quality = resolved.quality, fileName = newName)
+        } else originTask
+        update(task.id) { it.copy(speed = "") }
 
         // 1. 先下载到缓存临时文件（临时文件保留真实扩展名，供标签库识别格式）
         val tmp = File(context.cacheDir, task.fileName)
         try {
-            downloadToFile(task, url) { tmp.outputStream() }
+            downloadToFile(task, url, resolved.source) { tmp.outputStream() }
 
             // 2. 写入标签 / 封面 / 内嵌歌词（失败影响提示，不中断下载）
-            val settings = settingsRepository.settings.first()
             // 歌词只取一次：内嵌歌词与 .lrc 文件共用（对齐 lx handleMetadata：mergeLyrics 后复用）
             var lyricContent: String? = null
             if (settings.writeEmbeddedLyric || settings.downloadLyric) {
@@ -329,7 +401,13 @@ class DownloadRepository(
         } finally {
             runCatching { tmp.delete() }
         }
-        update(task.id) { it.copy(status = DownloadStatus.COMPLETED, percent = 1f, speed = "") }
+        // 换源 / 降级后的实际音质与文件名在完成时才写回；中途失败重试仍按用户原本选的音质从头来
+        update(task.id) {
+            it.copy(
+                status = DownloadStatus.COMPLETED, percent = 1f, speed = "",
+                quality = task.quality, fileName = task.fileName,
+            )
+        }
         setToast("${task.fileName} 下载完成!")
     }
 
@@ -447,11 +525,13 @@ class DownloadRepository(
     private suspend fun downloadToFile(
         task: DownloadTask,
         url: String,
+        /** 实际取到地址的音源（换源后与 task.source 不同，UA 以实际音源为准） */
+        source: String = task.source,
         makeStream: suspend () -> OutputStream,
     ) = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url).apply {
             // mobile 对 wy 媒体使用空 UA
-            header("User-Agent", if (task.source == "wy") "" else DOWNLOAD_UA)
+            header("User-Agent", if (source == "wy") "" else DOWNLOAD_UA)
         }.build()
         http.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")

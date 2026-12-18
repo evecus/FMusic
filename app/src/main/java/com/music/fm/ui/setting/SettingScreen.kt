@@ -96,6 +96,7 @@ fun SettingScreen(
     onSetFileNameFormat: (String) -> Unit,
     onSetWriteRomaLyric: (Boolean) -> Unit,
     onSetWriteEmbeddedLyric: (Boolean) -> Unit,
+    onSetAutoToggleSourceDownload: (Boolean) -> Unit,
     onNotifyMessage: (String) -> Unit,
     onExportLists: (android.net.Uri) -> Unit,
     onExportListsToDownloads: () -> Unit,
@@ -268,6 +269,12 @@ fun SettingScreen(
                     )
                     Spacer(Modifier.height(14.dp))
                     SubTitle("附加选项")
+                    SwitchOption(
+                        title = "下载失败自动换源",
+                        subtitle = "获取下载地址多次失败后，自动到其它音源找同一首歌下载；目标音质不可用时降级到最接近的音质",
+                        checked = state.settings.autoToggleSourceDownload,
+                        onChange = onSetAutoToggleSourceDownload,
+                    )
                     SwitchOption(
                         title = "写入标签",
                         subtitle = "写入歌名、歌手、专辑信息",

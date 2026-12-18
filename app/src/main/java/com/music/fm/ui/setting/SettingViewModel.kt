@@ -356,6 +356,10 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settingsRepository.setWriteRomaLyric(enabled) }
     }
 
+    fun setAutoToggleSourceDownload(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoToggleSourceDownload(enabled) }
+    }
+
     fun setWriteEmbeddedLyric(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setWriteEmbeddedLyric(enabled) }
     }

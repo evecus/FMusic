@@ -50,6 +50,8 @@ data class AppSettings(
     val downloadLyric: Boolean = false,
     /** 歌词中附带罗马音（对齐 lx download.writeRomaLyric，默认关） */
     val writeRomaLyric: Boolean = false,
+    /** 下载取地址失败（重试后仍失败）时自动切换到其它音源，默认开 */
+    val autoToggleSourceDownload: Boolean = true,
     /** 下载文件命名格式（对齐 lx download.fileName：「歌名 - 歌手」/「歌手 - 歌名」/「歌名」） */
     val fileNameFormat: String = FileNameFormats.NAME_SINGER,
 )
@@ -81,6 +83,7 @@ class SettingsRepository(private val context: Context) {
         val WRITE_COVER = booleanPreferencesKey("write_cover")
         val WRITE_EMBEDDED_LYRIC = booleanPreferencesKey("write_embedded_lyric")
         val WRITE_ROMA_LYRIC = booleanPreferencesKey("write_roma_lyric")
+        val AUTO_TOGGLE_SOURCE_DOWNLOAD = booleanPreferencesKey("auto_toggle_source_download")
         val FILE_NAME_FORMAT = stringPreferencesKey("download_file_name_format")
     }
 
@@ -96,6 +99,7 @@ class SettingsRepository(private val context: Context) {
             writeCover = prefs[Keys.WRITE_COVER] ?: true,
             writeEmbeddedLyric = prefs[Keys.WRITE_EMBEDDED_LYRIC] ?: true,
             writeRomaLyric = prefs[Keys.WRITE_ROMA_LYRIC] ?: false,
+            autoToggleSourceDownload = prefs[Keys.AUTO_TOGGLE_SOURCE_DOWNLOAD] ?: true,
             fileNameFormat = prefs[Keys.FILE_NAME_FORMAT]?.takeIf { it in FileNameFormats.all }
                 ?: FileNameFormats.NAME_SINGER,
         )
@@ -139,6 +143,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setWriteRomaLyric(enabled: Boolean) {
         context.dataStore.edit { it[Keys.WRITE_ROMA_LYRIC] = enabled }
+    }
+
+    suspend fun setAutoToggleSourceDownload(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_TOGGLE_SOURCE_DOWNLOAD] = enabled }
     }
 
     suspend fun setWriteEmbeddedLyric(enabled: Boolean) {
