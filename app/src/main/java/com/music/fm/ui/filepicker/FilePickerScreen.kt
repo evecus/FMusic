@@ -179,6 +179,8 @@ private fun FilePickerContent(
             else -> LazyColumn(
                 state = rememberLazyListState(),
                 modifier = Modifier.fillMaxSize(),
+                // 首行 / 末行放大后需要上下留白，否则被列表视口裁掉
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 itemsIndexed(entries) { index, entry ->

@@ -468,7 +468,8 @@ fun PlayScreen(
                 .padding(bottom = if (isTv) 14.dp else 12.dp, top = 4.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(Color.White)
-                .padding(vertical = 2.dp),
+                // 圆角条会裁剪子项：TV 按钮聚焦放大后需要更多上下余量
+                .padding(vertical = if (isTv) 8.dp else 2.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {

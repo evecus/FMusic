@@ -609,7 +609,9 @@ private fun SearchScreenTv(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    // 横滚容器会在主轴方向裁掉超出部分：首尾 Tab 放大后需要左右留白才能显示完整焦点框
+                    .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 state.enabledSources.forEach { source ->
@@ -829,7 +831,12 @@ private fun SearchResultBodyTv(
                 contentAlignment = Alignment.Center,
             ) { Text(state.error, color = MaterialTheme.colorScheme.error) }
 
-            else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = overlayPadding()) {
+            // 面板是 28dp 大圆角 + 裁剪：行需要距面板边缘留出放大后的焦点框 / 圆角空间
+            else -> LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = overlayPadding(horizontal = 14.dp, vertical = 14.dp),
+            ) {
                 itemsIndexed(state.results, key = { _, it -> it.uniqueKey }) { index, info ->
                     Box(modifier = if (index == 0) Modifier.focusRequester(firstResultFocus) else Modifier) {
                         LumioSongRow(

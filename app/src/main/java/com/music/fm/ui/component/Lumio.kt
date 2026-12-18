@@ -359,7 +359,8 @@ fun LumioPageHeader(
                 .fillMaxWidth()
                 .background(Color.White)
                 .padding(horizontal = if (adaptive.isTv) 20.dp else 6.dp)
-                .height(if (adaptive.isTv) 68.dp else 56.dp),
+                // TV 图标按钮 64dp，聚焦放大 1.12 倍后需要上下余量，否则顶部被屏幕边缘 / 底部分割线吃掉
+                .height(if (adaptive.isTv) 80.dp else 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {

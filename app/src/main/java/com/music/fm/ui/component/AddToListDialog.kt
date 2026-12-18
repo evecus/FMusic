@@ -63,6 +63,8 @@ fun AddToListDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = if (adaptive.isTv) 360.dp else 300.dp),
+                // 首尾行放大后需要上下留白，否则被列表视口裁掉
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(lists, key = { it.id }) { list ->

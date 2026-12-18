@@ -207,7 +207,8 @@ private fun SongListGridContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .padding(horizontal = 12.dp),
+                    // TV 页面贴着屏幕顶边：留出聚焦放大 + 描边的空间，否则顶部被窗口裁掉
+                    .padding(horizontal = 12.dp, vertical = if (adaptive.isTv) 8.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onOpenDrawer != null) {
@@ -424,7 +425,9 @@ private fun FilterDialog(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                // 滚动视口会裁掉首尾胶囊放大后超出的部分，上下 / 左右留白
+                .padding(horizontal = 6.dp, vertical = 8.dp),
         ) {
             // 全部歌单
             LumioTagPill(

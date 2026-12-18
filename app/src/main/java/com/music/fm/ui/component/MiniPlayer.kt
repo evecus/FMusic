@@ -67,7 +67,11 @@ fun MiniPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = if (adaptive.isTv) adaptive.rowHeight else 62.dp)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    // 外层 Surface 带圆角裁剪：TV 上整行放大后左右 / 上下都需要余量
+                    .padding(
+                        horizontal = if (adaptive.isTv) 16.dp else 6.dp,
+                        vertical = if (adaptive.isTv) 8.dp else 4.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FocusSurface(

@@ -4,12 +4,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import com.music.fm.ui.theme.FocusGlow
 import com.music.fm.ui.theme.LumioFont
 import com.music.fm.ui.theme.LumioPrimary
 import androidx.compose.foundation.focusable
@@ -85,7 +82,6 @@ fun Modifier.lxFocusable(
         .focusable()
     if (isTv) {
         val scale by animateFloatAsState(if (focused && showBorder) 1.04f else 1f, label = "focusScale")
-        val glow by animateDpAsState(if (focused && showBorder) 12.dp else 0.dp, label = "focusGlow")
         result = result
             // 聚焦项盖在相邻项之上，焦点框不会被邻居遮挡
             .zIndex(if (focused) 1f else 0f)
@@ -93,7 +89,6 @@ fun Modifier.lxFocusable(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(glow, shape, ambientColor = FocusGlow, spotColor = FocusGlow)
         if (showBorder) result = result.focusFrame(focused, shape)
     }
     result

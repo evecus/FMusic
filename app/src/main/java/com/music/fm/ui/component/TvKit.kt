@@ -25,7 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +36,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,11 +52,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Surface as TvSurface
 import com.music.fm.ui.adaptive.LocalAdaptive
 import com.music.fm.ui.theme.FocusFill
-import com.music.fm.ui.theme.FocusGlow
 import com.music.fm.ui.theme.FocusRing
 import com.music.fm.ui.theme.LumioBorder
 import com.music.fm.ui.theme.LumioFont
@@ -66,7 +69,7 @@ import kotlinx.coroutines.delay
  * Compose for TV 设计系统。
  *
  * 三端共用的「可点击面」：
- *  - TV    ：使用 androidx.tv.material3.Surface，遥控器聚焦时 平滑放大 + 主色描边 + 光晕 + 浅主色底，
+ *  - TV    ：使用 androidx.tv.material3.Surface，遥控器聚焦时 平滑放大 + 主色描边 + 浅主色底，
  *            确认键 / 点击触发 [onClick]；
  *  - 手机 / 平板：普通圆角 + 触摸涟漪，外观与 TV 的「未聚焦」状态一致。
  *
@@ -94,6 +97,8 @@ fun FocusSurface(
         // tv Surface 不会把自身的最小尺寸传给内容，内容会缩在左上角；
         // 这里记录 Surface 收到的最小约束，让内部 Box 至少撑满它，contentAlignment 才生效。
         val mins = remember { IntArray(2) }
+        // 聚焦项放大后会压到相邻项上：聚焦时抬高绘制层级，描边 / 光晕不会被邻居盖住一截
+        var focused by remember { mutableStateOf(false) }
         TvSurface(
             onClick = onClick,
             modifier = modifier.layout { measurable, constraints ->
@@ -101,7 +106,9 @@ fun FocusSurface(
                 mins[1] = constraints.minHeight
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-            },
+            }
+                .zIndex(if (focused) 1f else 0f)
+                .onFocusChanged { focused = it.hasFocus },
             enabled = enabled,
             shape = ClickableSurfaceDefaults.shape(shape = shape),
             colors = ClickableSurfaceDefaults.colors(
@@ -121,9 +128,6 @@ fun FocusSurface(
                 } else {
                     Border.None
                 },
-            ),
-            glow = ClickableSurfaceDefaults.glow(
-                focusedGlow = Glow(elevationColor = FocusGlow, elevation = 14.dp),
             ),
         ) {
             Box(

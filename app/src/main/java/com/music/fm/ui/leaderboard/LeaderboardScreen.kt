@@ -137,7 +137,8 @@ fun LeaderboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                        .padding(horizontal = 12.dp),
+                        // TV 页面贴着屏幕顶边：留出聚焦放大 + 描边的空间，否则顶部被窗口裁掉
+                        .padding(horizontal = 12.dp, vertical = if (adaptive.isTv) 8.dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onOpenDrawer != null) {

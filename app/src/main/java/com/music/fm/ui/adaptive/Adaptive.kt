@@ -4,6 +4,9 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -132,8 +135,38 @@ fun ProvideAdaptive(
     CompositionLocalProvider(
         LocalAdaptive provides info,
         LocalDensity provides scaled,
-        content = content,
-    )
+    ) {
+        if (info.isTv) ProvideTvFocusMargin(content) else content()
+    }
+}
+
+/**
+ * TV 焦点留白：聚焦项放大 + 光晕会超出自身布局边界，而滚动容器（LazyColumn / LazyGrid / verticalScroll）
+ * 默认把“被聚焦的子项”滚动到**刚好贴住**视口边缘，贴边的那一侧焦点框就被视口裁掉一截。
+ * 这里把全局的 BringIntoViewSpec 换成“离视口边缘至少留 [TV_FOCUS_MARGIN]”，放大后的焦点框始终完整可见。
+ */
+private val TV_FOCUS_MARGIN = 28.dp
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ProvideTvFocusMargin(content: @Composable () -> Unit) {
+    val marginPx = with(LocalDensity.current) { TV_FOCUS_MARGIN.toPx() }
+    val spec = remember(marginPx) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                // 目标比视口还大时，留白收缩为 0（退化为贴边，保证至少能看到目标）
+                val margin = marginPx.coerceAtMost(((containerSize - size) / 2f).coerceAtLeast(0f))
+                val leading = offset
+                val trailing = offset + size
+                return when {
+                    leading < margin -> leading - margin
+                    trailing > containerSize - margin -> trailing - (containerSize - margin)
+                    else -> 0f
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
 private fun detectDeviceType(context: Context, configuration: Configuration): DeviceType {

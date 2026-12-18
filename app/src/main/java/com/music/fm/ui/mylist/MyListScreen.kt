@@ -578,7 +578,10 @@ private fun ListActionDialog(
         },
     ) {
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                // 滚动视口会裁掉首尾按钮放大后超出的部分，上下留白
+                .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LumioButton(
