@@ -81,6 +81,7 @@ import com.music.fm.ui.component.LxIconButton
 import com.music.fm.ui.component.lxFocusable
 
 /** 设置页：自定义音源脚本、默认音质、显示模式、下载（三端自适应，TV 端全部可聚焦） */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingScreen(
     state: SettingUiState,
@@ -171,9 +172,10 @@ fun SettingScreen(
                         "脚本在独立 QuickJS 沙箱中运行。可同时启用多个脚本：点击脚本行启用 / 停用，" +
                         "取播放 / 下载地址时按优先级从上到下依次尝试，前一个失败自动改用下一个，用 ↑ 提高优先级。",
                 ) {
-                    Row(
+                    // 三个按钮在手机宽度下一行放不下（"全部测试"会被挤出屏幕），用 FlowRow 自动换行
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         LumioButton(
                             text = "本地文件导入",
