@@ -40,7 +40,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,7 +54,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -85,7 +87,10 @@ fun SettingScreen(
     onImport: (android.net.Uri) -> Unit,
     onImportUrl: (String) -> Unit,
     onRefreshScript: (String) -> Unit,
-    onSelectScript: (String) -> Unit,
+    onToggleScript: (String) -> Unit,
+    onMoveScriptUp: (String) -> Unit,
+    onTestScript: (String) -> Unit,
+    onTestAllScripts: () -> Unit,
     onDeleteScript: (String) -> Unit,
     onSetQuality: (String) -> Unit,
     onSetDisplayMode: (DisplayMode) -> Unit,
@@ -163,7 +168,8 @@ fun SettingScreen(
                 LumioSectionCard(
                     title = "自定义音源",
                     hint = "导入 FMusic 自定义音源脚本（.js），可从本地文件导入，也可直接粘贴远程链接导入；" +
-                        "脚本在独立 QuickJS 沙箱中运行。",
+                        "脚本在独立 QuickJS 沙箱中运行。可同时启用多个脚本：点击脚本行启用 / 停用，" +
+                        "取播放 / 下载地址时按优先级从上到下依次尝试，前一个失败自动改用下一个，用 ↑ 提高优先级。",
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -196,6 +202,15 @@ fun SettingScreen(
                             enabled = !state.importing,
                             style = LumioButtonStyle.TONAL,
                         )
+                        if (state.scripts.isNotEmpty()) {
+                            LumioButton(
+                                text = "全部测试",
+                                icon = Icons.Default.PlayArrow,
+                                onClick = onTestAllScripts,
+                                enabled = state.scriptTests.values.none { it.running },
+                                style = LumioButtonStyle.TONAL,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     if (state.scripts.isEmpty()) {
@@ -205,7 +220,19 @@ fun SettingScreen(
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else {
-                        state.scripts.forEach { script ->
+                        if (state.settings.apiScriptIds.isEmpty()) {
+                            Text(
+                                "尚未启用任何音源脚本，点击下方脚本行启用。",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        // 已启用的按优先级排在前面，其余在后
+                        val enabledIds = state.settings.apiScriptIds
+                        val ordered = enabledIds.mapNotNull { id -> state.scripts.firstOrNull { it.id == id } } +
+                            state.scripts.filter { it.id !in enabledIds }
+                        ordered.forEach { script ->
+                            val rank = enabledIds.indexOf(script.id).let { if (it >= 0) it + 1 else null }
                             ScriptRow(
                                 name = script.name,
                                 meta = buildString {
@@ -221,12 +248,17 @@ fun SettingScreen(
                                     }
                                     if (isEmpty()) append(script.id.take(8))
                                 },
-                                selected = state.settings.apiScriptId == script.id,
+                                selected = rank != null,
+                                rank = rank,
                                 canRefresh = script.sourceUrl.isNotBlank(),
-                                onSelect = { onSelectScript(script.id) },
+                                onSelect = { onToggleScript(script.id) },
+                                onMoveUp = { onMoveScriptUp(script.id) },
+                                testing = state.scriptTests[script.id]?.running == true,
+                                onTest = { onTestScript(script.id) },
                                 onRefresh = { onRefreshScript(script.id) },
                                 onDelete = { onDeleteScript(script.id) },
                             )
+                            state.scriptTests[script.id]?.let { ScriptTestResult(it) }
                         }
                     }
                 }
@@ -553,14 +585,19 @@ private fun <T> ChoiceChips(
     }
 }
 
-/** 音源脚本行：整行点击选中（单选），行尾为更新 / 删除按钮 */
+/** 音源脚本行：整行点击启用 / 停用（可多选），已启用的显示优先级，行尾为上移 / 更新 / 删除按钮 */
 @Composable
 private fun ScriptRow(
     name: String,
     meta: String,
     selected: Boolean,
+    /** 已启用时的优先级（1 最高），未启用为 null */
+    rank: Int?,
     canRefresh: Boolean,
     onSelect: () -> Unit,
+    onMoveUp: () -> Unit,
+    testing: Boolean,
+    onTest: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -583,11 +620,11 @@ private fun ScriptRow(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = selected, onClick = null)
+                Checkbox(checked = selected, onCheckedChange = null)
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(
-                        name,
+                        if (rank != null) "$rank. $name" else name,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = LumioFont,
@@ -602,6 +639,19 @@ private fun ScriptRow(
                 }
             }
         }
+        if (rank != null && rank > 1) {
+            LxIconButton(
+                onClick = onMoveUp,
+                imageVector = Icons.Default.KeyboardArrowUp,
+                contentDescription = "提高优先级",
+            )
+        }
+        LxIconButton(
+            onClick = onTest,
+            imageVector = Icons.Default.PlayArrow,
+            contentDescription = "测试可用性",
+            enabled = !testing,
+        )
         if (canRefresh) {
             LxIconButton(
                 onClick = onRefresh,
@@ -614,6 +664,39 @@ private fun ScriptRow(
             imageVector = Icons.Default.Delete,
             contentDescription = "删除",
         )
+    }
+}
+
+/** 脚本可用性测试结果：测试中显示进度，完成后给出汇总 + 各平台状态（只展示，不改动启用 / 优先级） */
+@Composable
+private fun ScriptTestResult(test: ScriptTestState) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 42.dp, end = 10.dp, bottom = 6.dp)) {
+        val platformItems = test.items.filter { it.source.isNotEmpty() }
+        val okCount = platformItems.count { it.ok }
+        Text(
+            when {
+                test.running -> "测试中…（${platformItems.size}/${test.total}）"
+                platformItems.isEmpty() -> "测试未完成"
+                else -> "${test.total} 个平台中 $okCount 个可用"
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (!test.running && okCount == 0) MaterialTheme.colorScheme.error else LumioFont,
+        )
+        test.items.forEach { item ->
+            val label = if (item.source.isEmpty()) "" else com.music.fm.data.model.Sources.label(item.source) + "　"
+            val text = if (item.ok) {
+                "✓ $label${com.music.fm.data.model.Qualitys.label(item.quality)} · ${"%.1f".format(item.costMs / 1000f)}s"
+            } else {
+                "✗ $label${item.detail}"
+            }
+            Text(
+                text,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = if (item.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 

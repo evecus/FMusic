@@ -46,7 +46,20 @@ class MusicGraph(private val app: Application) {
         }, "js-boot").start()
     }
 
-    /** 冷启动后恢复上次选中的音源脚本 */
+    /**
+     * 把「启用的脚本列表」同步到 JS 引擎：新启用的读取源码加载，[force] 中的强制重载（更新后），
+     * 取消启用的卸载，其余只调整优先级顺序。
+     */
+    suspend fun syncUserScripts(ids: List<String>, force: Set<String> = emptySet()) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val loaded = jsController.loadedScriptIds().toSet()
+            val texts = ids.filter { it !in loaded || it in force }
+                .mapNotNull { id -> userScriptRepository.readScript(id)?.let { id to it } }
+                .toMap()
+            jsController.syncUserScripts(ids, texts)
+        }
+
+    /** 冷启动后恢复上次启用的音源脚本 */
     private fun loadSavedScript() {
         // 等 JS 沙箱就绪
         val deadline = System.currentTimeMillis() + 30_000
@@ -55,11 +68,8 @@ class MusicGraph(private val app: Application) {
         }
         if (!jsController.isReady()) return
         val settings = kotlinx.coroutines.runBlocking { settingsRepository.settings.first() }
-        val scriptId = settings.apiScriptId
-        if (scriptId.isEmpty()) return
-        val text = kotlinx.coroutines.runBlocking { userScriptRepository.readScript(scriptId) } ?: return
-        jsController.setActiveApi(scriptId)
-        jsController.loadUserScript(scriptId, text)
+        if (settings.apiScriptIds.isEmpty()) return
+        kotlinx.coroutines.runBlocking { syncUserScripts(settings.apiScriptIds) }
     }
 
     fun release() {

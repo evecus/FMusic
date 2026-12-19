@@ -22,11 +22,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** 单个脚本的可用性测试状态 */
+data class ScriptTestState(
+    val running: Boolean = false,
+    val items: List<com.music.fm.js.ScriptTestItem> = emptyList(),
+    val total: Int = 0,
+)
 
 data class SettingUiState(
     val settings: AppSettings = AppSettings(),
+    /** 脚本 id → 测试状态（仅展示，不影响启用 / 优先级） */
+    val scriptTests: Map<String, ScriptTestState> = emptyMap(),
     val scripts: List<UserScript> = emptyList(),
     val message: String? = null,
     val importing: Boolean = false,
@@ -39,6 +50,9 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = (app as MusicApplication).graph
     private val settingsRepository: SettingsRepository = graph.settingsRepository
     private val userScriptRepository: UserScriptRepository = graph.userScriptRepository
+
+    /** 串行化脚本启用 / 排序 / 删除，避免连续操作时读到旧列表 */
+    private val scriptMutex = kotlinx.coroutines.sync.Mutex()
 
     private val _uiState = MutableStateFlow(SettingUiState())
     val uiState: StateFlow<SettingUiState> = _uiState.asStateFlow()
@@ -155,37 +169,100 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
             throw IllegalArgumentException("不是有效的 FMusic 音源脚本")
         }
         val script = userScriptRepository.save(text, existingId, sourceUrl)
-        // 导入后自动设为当前 api 源并加载
-        settingsRepository.setApiScriptId(script.id)
-        loadScript(script.id)
+        // 导入后自动启用：新脚本排在最后（最低优先级），已启用的更新后保持原位并强制重载
+        scriptMutex.withLock {
+            val ids = settingsRepository.settings.first().apiScriptIds
+            val next = if (script.id in ids) ids else ids + script.id
+            settingsRepository.setApiScriptIds(next)
+            graph.syncUserScripts(next, force = setOf(script.id))
+        }
         _uiState.value = _uiState.value.copy(message = "已导入：${script.name}")
         return script
     }
 
-    /** 设为当前 api 源（加载到 JS 沙箱） */
-    fun selectScript(id: String) {
+    /** 启用 / 停用脚本；新启用的排在最后（最低优先级） */
+    fun toggleScript(id: String) {
         viewModelScope.launch {
-            settingsRepository.setApiScriptId(id)
-            loadScript(id)
+            scriptMutex.withLock {
+                val ids = settingsRepository.settings.first().apiScriptIds
+                val next = if (id in ids) ids - id else ids + id
+                settingsRepository.setApiScriptIds(next)
+                graph.syncUserScripts(next)
+            }
         }
     }
 
-    private fun loadScript(id: String) {
+    /** 提高优先级：与前一个已启用脚本交换位置 */
+    fun moveScriptUp(id: String) {
         viewModelScope.launch {
-            val text = userScriptRepository.readScript(id) ?: return@launch
-            graph.jsController.setActiveApi(id)
-            graph.jsController.loadUserScript(id, text)
+            scriptMutex.withLock {
+                val ids = settingsRepository.settings.first().apiScriptIds.toMutableList()
+                val i = ids.indexOf(id)
+                if (i <= 0) return@withLock
+                ids[i] = ids[i - 1].also { ids[i - 1] = ids[i] }
+                settingsRepository.setApiScriptIds(ids)
+                graph.syncUserScripts(ids)
+            }
         }
     }
 
     fun deleteScript(id: String) {
         viewModelScope.launch {
             userScriptRepository.delete(id)
-            if (_uiState.value.settings.apiScriptId == id) {
-                settingsRepository.setApiScriptId("")
-                graph.jsController.setActiveApi("")
+            scriptMutex.withLock {
+                val ids = settingsRepository.settings.first().apiScriptIds
+                if (id in ids) {
+                    val next = ids - id
+                    settingsRepository.setApiScriptIds(next)
+                    graph.syncUserScripts(next)
+                }
             }
             _uiState.value = _uiState.value.copy(message = "已删除")
+        }
+    }
+
+    // ── 音源可用性测试（只展示结果） ─────────────────────────────
+
+    private val testSources = listOf(Sources.KW, Sources.KG, Sources.TX, Sources.WY, Sources.MG)
+
+    private fun updateTest(id: String, transform: (ScriptTestState) -> ScriptTestState) {
+        _uiState.update { st ->
+            st.copy(scriptTests = st.scriptTests + (id to transform(st.scriptTests[id] ?: ScriptTestState())))
+        }
+    }
+
+    /** 测试单个脚本（已启用 / 未启用都可测） */
+    fun testScript(id: String) {
+        if (_uiState.value.scriptTests[id]?.running == true) return
+        updateTest(id) { ScriptTestState(running = true, total = testSources.size) }
+        viewModelScope.launch { runScriptTest(id) }
+    }
+
+    /** 依次测试全部脚本（脚本之间串行，避免同时打满网络 / 触发脚本服务端限流；脚本内各平台并发） */
+    fun testAllScripts() {
+        val ids = _uiState.value.scripts.map { it.id }.filter { _uiState.value.scriptTests[it]?.running != true }
+        if (ids.isEmpty()) return
+        ids.forEach { id -> updateTest(id) { ScriptTestState(running = true, total = testSources.size) } }
+        viewModelScope.launch { ids.forEach { runScriptTest(it) } }
+    }
+
+    private suspend fun runScriptTest(id: String) {
+        try {
+            val quality = settingsRepository.settings.first().defaultQuality
+            val text = userScriptRepository.readScript(id)
+            graph.jsController.testUserScript(id, text, testSources, quality) { item ->
+                updateTest(id) { st ->
+                    st.copy(items = (st.items + item).sortedBy { testSources.indexOf(it.source) })
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            updateTest(id) {
+                it.copy(items = it.items + com.music.fm.js.ScriptTestItem("", false, detail = "测试出错：${e.message}"))
+            }
+        } finally {
+            updateTest(id) { it.copy(running = false) }
         }
     }
 

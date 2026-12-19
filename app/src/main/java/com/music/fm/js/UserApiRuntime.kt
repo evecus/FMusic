@@ -162,6 +162,10 @@ class UserApiRuntime(
         scriptCallbacks[requestKey] = deferred
     }
 
+    fun removeScriptCallback(requestKey: String) {
+        scriptCallbacks.remove(requestKey)
+    }
+
     fun clearScriptCallbacks() {
         scriptCallbacks.values.forEach { it.completeExceptionally(RuntimeException("cancelled")) }
         scriptCallbacks.clear()

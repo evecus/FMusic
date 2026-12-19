@@ -37,7 +37,8 @@ enum class DisplayMode(val key: String) {
 }
 
 data class AppSettings(
-    val apiScriptId: String = "",
+    /** 启用的音源脚本 id，按优先级从高到低（取地址时依次兜底） */
+    val apiScriptIds: List<String> = emptyList(),
     val defaultQuality: String = Qualitys.Q128,
     val searchSources: Set<String> = setOf(Sources.KW, Sources.KG, Sources.TX, Sources.WY, Sources.MG),
     val displayMode: DisplayMode = DisplayMode.AUTO,
@@ -73,6 +74,7 @@ object FileNameFormats {
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
+        val API_SCRIPT_IDS = stringPreferencesKey("api_script_ids")
         val API_SCRIPT_ID = stringPreferencesKey("api_script_id")
         val DEFAULT_QUALITY = stringPreferencesKey("default_quality")
         val SEARCH_SOURCES = stringSetPreferencesKey("search_sources")
@@ -89,7 +91,9 @@ class SettingsRepository(private val context: Context) {
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
-            apiScriptId = prefs[Keys.API_SCRIPT_ID] ?: "",
+            // 兼容旧版单选：没有新列表时，沿用原来选中的那一个
+            apiScriptIds = prefs[Keys.API_SCRIPT_IDS]?.split(',')?.filter { it.isNotEmpty() }
+                ?: listOfNotNull(prefs[Keys.API_SCRIPT_ID]?.takeIf { it.isNotEmpty() }),
             defaultQuality = prefs[Keys.DEFAULT_QUALITY] ?: Qualitys.Q128,
             searchSources = prefs[Keys.SEARCH_SOURCES] ?: AppSettings().searchSources,
             displayMode = DisplayMode.fromKey(prefs[Keys.DISPLAY_MODE]),
@@ -105,8 +109,8 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun setApiScriptId(id: String) {
-        context.dataStore.edit { it[Keys.API_SCRIPT_ID] = id }
+    suspend fun setApiScriptIds(ids: List<String>) {
+        context.dataStore.edit { it[Keys.API_SCRIPT_IDS] = ids.distinct().joinToString(",") }
     }
 
     suspend fun setDefaultQuality(quality: String) {
