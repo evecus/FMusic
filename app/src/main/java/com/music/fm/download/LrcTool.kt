@@ -8,11 +8,18 @@ object LrcTool {
     private val timeTagRegex = Regex("""\[(\d{2}:\d{2}\.\d{2,3})\]""")
     private val lineSplit = Regex("\r\n|\n|\r")
 
+    /** 统一毫秒位数（[mm:ss.xx] → [mm:ss.xx0]），避免主歌词与翻译/罗马音位数不同而对不上 */
+    private fun normalizeTag(tag: String): String {
+        val dot = tag.indexOf('.')
+        val digits = tag.length - 1 - (dot + 1)
+        return if (digits == 2) tag.dropLast(1) + "0]" else tag
+    }
+
     private fun parseLrcToMap(lrc: String?): Map<String, List<String>> {
         val map = LinkedHashMap<String, MutableList<String>>()
         if (lrc.isNullOrEmpty()) return map
         for (line in lrc.split(lineSplit)) {
-            val tags = timeTagRegex.findAll(line).map { it.value }.toList()
+            val tags = timeTagRegex.findAll(line).map { normalizeTag(it.value) }.toList()
             if (tags.isEmpty()) continue
             val text = line.replace(timeTagRegex, "").trim()
             if (text.isEmpty()) continue

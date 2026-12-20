@@ -38,10 +38,9 @@ android {
 
     buildTypes {
         release {
-            // 开启混淆 + 资源收缩：material-icons-extended 上千个未引用的
-            // 图标类、Compose 未用组件等全部被 R8 剥离，体积大幅下降
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // 关闭混淆与资源收缩：jaudiotagger 依赖反射加载类，混淆会导致标签/封面/歌词写入失败
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

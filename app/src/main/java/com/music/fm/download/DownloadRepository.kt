@@ -17,6 +17,7 @@ import com.music.fm.js.UserApiController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -350,6 +351,8 @@ class DownloadRepository(
     }
 
     private suspend fun downloadSong(originTask: DownloadTask) = withContext(Dispatchers.IO) {
+        // 先检查权限与目录，避免下完整首歌才发现没权限
+        ensureTargetDir(songDir)
         val settings = settingsRepository.settings.first()
         val resolved = resolveSongUrl(originTask, settings.autoToggleSourceDownload)
         val url = resolved.url
@@ -378,6 +381,13 @@ class DownloadRepository(
             }
             if (settings.writeTags || settings.writeCover || (settings.writeEmbeddedLyric && lyricContent != null)) {
                 runCatching { retryOption("标签写入") { writeAudioMetadata(tmp, task, settings, lyricContent) } }
+                    .onSuccess { coverErr ->
+                        // 封面失败不重试（标签与歌词已写入）
+                        if (coverErr != null) {
+                            android.util.Log.w("DownloadRepository", "封面写入失败", coverErr)
+                            setToast("封面写入失败：${coverErr.message}")
+                        }
+                    }
                     .onFailure {
                         android.util.Log.w("DownloadRepository", "写入标签失败", it)
                         setToast("写入歌曲信息失败：${it.message}")
@@ -420,11 +430,11 @@ class DownloadRepository(
         task: DownloadTask,
         settings: com.music.fm.data.AppSettings,
         lyricContent: String?,
-    ) = withContext(Dispatchers.IO) {
+    ): Throwable? = withContext(Dispatchers.IO) {
         val info = MusicInfo.parse(
             kotlinx.serialization.json.Json.parseToJsonElement(task.musicInfoJson).jsonObject,
             task.source,
-        ) ?: return@withContext
+        ) ?: return@withContext null
         val audio = org.jaudiotagger.audio.AudioFileIO.read(file)
         val tag = audio.tag ?: audio.createDefaultTag()
 
@@ -480,7 +490,7 @@ class DownloadRepository(
 
         audio.tag = tag
         org.jaudiotagger.audio.AudioFileIO.write(audio)
-        coverError?.let { throw IllegalStateException("封面写入失败：${it.message}", it) }
+        coverError
     }
 
     /** 下载封面等小文件，复用 OkHttp */
@@ -503,6 +513,7 @@ class DownloadRepository(
 
     private suspend fun downloadMv(task: DownloadTask) = withContext(Dispatchers.IO) {
         val mvId = task.mvId ?: throw IllegalStateException("该歌曲没有MV")
+        ensureTargetDir(mvDir)
         val urlJson = jsController.mvUrl(task.source, mvId)
         val url = com.music.fm.data.model.MusicUrl.parse(urlJson)?.url
             ?: throw IllegalStateException("获取MV下载地址失败")
@@ -545,7 +556,8 @@ class DownloadRepository(
                     val buf = ByteArray(64 * 1024)
                     var written = 0L
                     while (true) {
-                        // 暂停/取消时中断写入
+                        // 暂停/取消/任务被删除时中断写入
+                        ensureActive()
                         if (find(task.id)?.status == DownloadStatus.PAUSED) {
                             throw kotlinx.coroutines.CancellationException("paused")
                         }
