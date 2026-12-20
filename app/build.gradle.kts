@@ -38,9 +38,9 @@ android {
 
     buildTypes {
         release {
-            // 关闭混淆与资源收缩：jaudiotagger 依赖反射加载类，混淆会导致标签/封面/歌词写入失败
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // 开启代码/资源裁剪；混淆由 proguard-rules.pro 的 -dontobfuscate 关闭，jaudiotagger 由 keep 规则保护
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

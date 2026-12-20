@@ -26,3 +26,9 @@
 -dontwarn org.jaudiotagger.**
 -dontwarn java.awt.**
 -dontwarn javax.imageio.**
+
+# 不混淆类名（只做裁剪）
+-dontobfuscate
+
+# jaudiotagger 通过类名字符串反射加载 ID3 帧等类，整体保留，避免被裁剪
+-keep class org.jaudiotagger.** { *; }
