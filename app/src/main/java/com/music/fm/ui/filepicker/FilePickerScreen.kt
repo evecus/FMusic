@@ -1,5 +1,6 @@
 package com.music.fm.ui.filepicker
 
+import com.music.fm.ui.theme.LumioContentBackground
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.music.fm.ui.component.FocusReturn
 import com.music.fm.ui.component.LocalFocusMemory
@@ -242,7 +243,7 @@ private fun PickerRow(
             .fillMaxWidth()
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = LumioContentBackground,
         focusedScale = 1.02f,
     ) {
         Row(

@@ -1,5 +1,6 @@
 package com.music.fm.ui.download
 
+import com.music.fm.ui.theme.LumioContentBackground
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.music.fm.ui.component.overlayPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -197,7 +198,7 @@ private fun DownloadTaskRow(
             .fillMaxWidth()
             .heightIn(min = adaptive.rowHeight)
             .clip(shape)
-            .background(Color.White)
+            .background(LumioContentBackground)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -206,7 +207,7 @@ private fun DownloadTaskRow(
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(
-                    if (task.status == DownloadStatus.ERROR) Color(0xFFFDECEC) else LumioPrimaryLight900
+                    if (task.status == DownloadStatus.ERROR) MaterialTheme.colorScheme.errorContainer else LumioPrimaryLight900
                 ),
             contentAlignment = Alignment.Center,
         ) {

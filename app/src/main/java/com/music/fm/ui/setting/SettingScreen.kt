@@ -20,6 +20,7 @@ import com.music.fm.ui.component.LumioDialog
 import com.music.fm.ui.component.LumioSectionCard
 import com.music.fm.ui.component.LumioTagPill
 import com.music.fm.ui.theme.LumioFont
+import com.music.fm.ui.theme.ThemeState
 import com.music.fm.ui.theme.LumioFontLabel
 import com.music.fm.ui.theme.LumioPrimaryLight900
 import androidx.compose.foundation.layout.Box
@@ -127,6 +128,7 @@ fun SettingScreen(
     modifier: Modifier = Modifier,
 ) {
     val adaptive = LocalAdaptive.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showUrlDialog by remember { mutableStateOf(false) }
     var showSourceOrderDialog by remember { mutableStateOf(false) }
@@ -288,6 +290,16 @@ fun SettingScreen(
                         selected = state.settings.defaultQuality,
                         label = { Qualitys.label(it) },
                         onSelect = onSetQuality,
+                    )
+                }
+
+                // ── 主题模式 ──
+                LumioSectionCard(title = "主题模式") {
+                    ChoiceChips(
+                        options = listOf(false, true),
+                        selected = ThemeState.dark,
+                        label = { if (it) "深色" else "浅色" },
+                        onSelect = { ThemeState.set(context, it) },
                     )
                 }
 

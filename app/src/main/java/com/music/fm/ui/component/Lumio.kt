@@ -1,5 +1,7 @@
 package com.music.fm.ui.component
 
+import com.music.fm.ui.theme.LumioAccentText
+import com.music.fm.ui.theme.LumioContentBackground
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -88,7 +90,7 @@ fun LumioBadge(text: String, modifier: Modifier = Modifier) {
             fontSize = 10.sp,
             lineHeight = 13.sp,
             fontWeight = FontWeight.Medium,
-            color = LumioPrimaryDark100,
+            color = LumioAccentText,
             maxLines = 1,
         )
     }
@@ -165,7 +167,7 @@ fun LumioTagPill(
         onLongClick = onLongClick,
         modifier = modifier.then(if (maxWidth != Dp.Unspecified) Modifier.width(maxWidth) else Modifier),
         shape = shape,
-        color = if (selected) LumioPrimaryLight900 else Color.White,
+        color = if (selected) LumioPrimaryLight900 else LumioContentBackground,
         focusedColor = if (selected) LumioPrimaryLight900 else FocusFill,
         contentAlignment = Alignment.Center,
         focusedScale = 1.07f,
@@ -179,7 +181,7 @@ fun LumioTagPill(
             text = text,
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) LumioPrimaryDark100 else LumioFont,
+            color = if (selected) LumioAccentText else LumioFont,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(
@@ -384,7 +386,7 @@ fun LumioPageHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
+                .background(LumioContentBackground)
                 .padding(horizontal = if (adaptive.isTv) 20.dp else 6.dp)
                 // TV 图标按钮 64dp，聚焦放大 1.12 倍后需要上下余量，否则顶部被屏幕边缘 / 底部分割线吃掉
                 .height(if (adaptive.isTv) 80.dp else 56.dp),
@@ -454,7 +456,7 @@ fun LumioSectionCard(
             .fillMaxWidth()
             .shadow(1.5.dp, shape, ambientColor = LumioPrimary.copy(alpha = 0.25f), spotColor = LumioPrimary.copy(alpha = 0.25f))
             .clip(shape)
-            .background(Color.White)
+            .background(LumioContentBackground)
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         if (title != null) {

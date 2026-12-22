@@ -1,5 +1,7 @@
 package com.music.fm.ui
 
+import com.music.fm.ui.theme.LumioAccentText
+import com.music.fm.ui.theme.LumioContentBackground
 import com.music.fm.data.NavPages
 import com.music.fm.ui.component.tvKeepFocus
 import androidx.compose.runtime.DisposableEffect
@@ -379,7 +381,7 @@ private fun MainScaffold(
                     (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.55f)
                         .coerceAtMost(200f).dp,
                 ),
-                drawerContainerColor = Color.White,
+                drawerContainerColor = LumioContentBackground,
             ) {
                 // 抽屉只给手机用。关闭状态下内容仍在屏幕左外侧参与焦点查找，
                 // TV / 平板不放内容，避免按左键把焦点移到看不见的地方
@@ -978,7 +980,7 @@ private fun NavItemRow(
                     tab.label,
                     fontSize = 16.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) LumioPrimaryDark100 else LumioFont,
+                    color = if (selected) LumioAccentText else LumioFont,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -1053,7 +1055,7 @@ private fun SideNavBar(
     Surface(
         modifier = modifier.fillMaxHeight(),
         shadowElevation = 3.dp,
-        color = Color.White,
+        color = LumioContentBackground,
     ) {
         Column(
             modifier = Modifier
@@ -1105,7 +1107,7 @@ private fun TvSideRail(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color.White,
+            color = LumioContentBackground,
             shape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
             shadowElevation = 3.dp,
         ) {
@@ -1174,7 +1176,7 @@ private fun NavItemColumn(
                 tab.label,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) LumioPrimaryDark100 else LumioFont,
+                color = if (selected) LumioAccentText else LumioFont,
                 maxLines = 1,
                 softWrap = false,
             )

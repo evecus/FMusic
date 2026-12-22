@@ -1,5 +1,7 @@
 package com.music.fm.ui.component
 
+import com.music.fm.ui.theme.LumioAccentText
+import com.music.fm.ui.theme.LumioContentBackground
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -186,9 +188,9 @@ fun LumioButton(
     val shape = RoundedCornerShape(50)
     val (bg, focusBg, fg) = when (style) {
         LumioButtonStyle.PRIMARY -> Triple(LumioPrimary, LumioPrimaryDark100, Color.White)
-        LumioButtonStyle.TONAL -> Triple(LumioPrimaryLight900, LumioPrimaryLight600, LumioPrimaryDark100)
-        LumioButtonStyle.OUTLINED -> Triple(Color.White, LumioPrimaryLight900, LumioPrimaryDark100)
-        LumioButtonStyle.TEXT -> Triple(Color.Transparent, LumioPrimaryLight900, LumioPrimaryDark100)
+        LumioButtonStyle.TONAL -> Triple(LumioPrimaryLight900, LumioPrimaryLight600, LumioAccentText)
+        LumioButtonStyle.OUTLINED -> Triple(LumioContentBackground, LumioPrimaryLight900, LumioAccentText)
+        LumioButtonStyle.TEXT -> Triple(Color.Transparent, LumioPrimaryLight900, LumioAccentText)
     }
     val effectiveFg = if (enabled) fg else LumioFontLabel.copy(alpha = 0.6f)
     FocusSurface(
@@ -270,7 +272,7 @@ fun LumioDialog(
                 .tvKeepFocus()
                 .shadow(20.dp, cardShape)
                 .clip(cardShape)
-                .background(Color.White)
+                .background(LumioContentBackground)
                 .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             if (title != null) {

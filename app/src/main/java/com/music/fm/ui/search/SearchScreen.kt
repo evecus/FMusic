@@ -1,5 +1,6 @@
 package com.music.fm.ui.search
 
+import com.music.fm.ui.theme.LumioContentBackground
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.music.fm.ui.component.overlayPadding
 import com.music.fm.ui.component.LocalBottomOverlay
@@ -229,8 +230,8 @@ private fun SearchScreenMobile(
                 singleLine = true,
                 shape = RoundedCornerShape(28.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
+                    focusedContainerColor = LumioContentBackground,
+                    unfocusedContainerColor = LumioContentBackground,
                     focusedBorderColor = LumioPrimary,
                     unfocusedBorderColor = LumioBorder,
                 ),
@@ -262,7 +263,7 @@ private fun SearchScreenMobile(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
+                    .background(LumioContentBackground)
                     .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -600,7 +601,7 @@ private fun SearchScreenTv(
                 .width(460.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color.White)
+                .background(LumioContentBackground)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -645,7 +646,7 @@ private fun SearchScreenTv(
                     .weight(0.85f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color.White),
+                    .background(LumioContentBackground),
             ) {
                 // 左列：输入中 → 搜索建议；未搜索 → 热门搜索
                 TagColumn(
@@ -674,7 +675,7 @@ private fun SearchScreenTv(
                     .weight(1.15f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color.White),
+                    .background(LumioContentBackground),
             ) {
                 SearchResultBodyTv(
                     state = state,
@@ -943,7 +944,7 @@ private fun KeyboardKey(
         shape = shape,
         color = when {
             accent -> LumioPrimary
-            outlined -> Color.White
+            outlined -> LumioContentBackground
             else -> LumioKeyBackground
         },
         focusedColor = if (accent) LumioPrimaryDark100 else FocusFill,

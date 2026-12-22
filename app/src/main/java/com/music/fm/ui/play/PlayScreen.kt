@@ -1,5 +1,6 @@
 package com.music.fm.ui.play
 
+import com.music.fm.ui.theme.LumioContentBackground
 import com.music.fm.ui.component.tvKeepFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -447,7 +448,7 @@ fun PlayScreen(
                     .padding(horizontal = if (adaptive.twoPane) 24.dp else 8.dp)
                     .padding(top = 2.dp, bottom = if (isTv) 14.dp else 10.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White)
+                    .background(LumioContentBackground)
                     // 圆角条会裁剪子项：给聚焦放大的按钮留上下余量
                     .padding(vertical = if (isTv) 6.dp else 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -521,7 +522,7 @@ fun PlayScreen(
         ModalBottomSheet(
             onDismissRequest = { showQueueSheet = false },
             modifier = Modifier.tvKeepFocus(),
-            containerColor = Color.White,
+            containerColor = LumioContentBackground,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             Text(

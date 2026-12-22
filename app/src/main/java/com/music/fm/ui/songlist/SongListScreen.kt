@@ -1,5 +1,6 @@
 package com.music.fm.ui.songlist
 
+import com.music.fm.ui.theme.LumioContentBackground
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.music.fm.ui.component.FocusReturn
@@ -592,7 +593,7 @@ private fun PlaylistCard(
             .padding(4.dp)
             .then(if (incomingFocus != null) Modifier.focusRequester(incomingFocus) else Modifier),
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
+        color = LumioContentBackground,
         focusedScale = 1.06f,
         contentAlignment = Alignment.TopStart,
     ) {

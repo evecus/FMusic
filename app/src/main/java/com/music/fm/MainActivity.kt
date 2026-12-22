@@ -7,9 +7,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
+import com.music.fm.ui.theme.LumioAppBackground
+import com.music.fm.ui.theme.LumioFont
+import com.music.fm.ui.theme.ThemeState
 import android.Manifest
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +38,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeState.load(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -54,15 +60,26 @@ class MainActivity : ComponentActivity() {
             }
         }
         // targetSdk 35 强制 edge-to-edge：必须显式开启并交给 Compose 处理 insets
-        // 仅浅色主题：系统栏固定使用深色图标，不随系统深色模式变化
+        // 系统栏图标深浅跟随应用内的主题设置（见下方 SideEffect），不随系统深色模式变化
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         setContent {
+            // 主题切换时同步窗口底色与系统栏图标深浅
+            val dark = ThemeState.dark
+            val background = LumioAppBackground
+            SideEffect {
+                window.decorView.setBackgroundColor(background.toArgb())
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background,
+                color = background,
+                contentColor = LumioFont,
             ) {
                 MainScreen()
             }

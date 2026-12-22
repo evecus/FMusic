@@ -1,5 +1,6 @@
 package com.music.fm.ui.component
 
+import com.music.fm.ui.theme.LumioContentBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,7 @@ fun MiniPlayer(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = Color.White,
+        color = LumioContentBackground,
         shadowElevation = 10.dp,
     ) {
         Column {

@@ -21,7 +21,7 @@ import com.music.fm.ui.theme.LumioPrimary
 import com.music.fm.ui.theme.LumioPrimaryLight600
 
 /** 细线进度条统一样式：一条直线 + 圆点表示当前进度（全端共用） */
-private val TrackColor = LumioPrimaryLight600.copy(alpha = 0.6f)
+private val TrackColor get() = LumioPrimaryLight600.copy(alpha = 0.6f)
 private val TrackHeight = 2.dp
 
 /**
