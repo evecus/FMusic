@@ -1,5 +1,15 @@
 package com.music.fm.ui.setting
 
+import com.music.fm.ui.theme.FocusColor
+import com.music.fm.ui.theme.LumioPrimary
+import com.music.fm.ui.theme.AccentColor
+import com.music.fm.ui.theme.LumioAccentText
+import com.music.fm.ui.theme.FocusFill
+import com.music.fm.ui.theme.LumioBorder
+import com.music.fm.ui.theme.LumioContentBackground
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Check
 import com.music.fm.ui.component.restorableFocus
 import com.music.fm.ui.component.LocalBottomOverlay
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -301,6 +311,30 @@ fun SettingScreen(
                         label = { if (it) "深色" else "浅色" },
                         onSelect = { ThemeState.set(context, it) },
                     )
+                }
+
+                // ── 主题色 ──
+                LumioSectionCard(title = "主题色") {
+                    SwatchChips(
+                        options = AccentColor.entries,
+                        selected = ThemeState.accent,
+                        label = { it.label },
+                        swatch = { Color(it.primary) },
+                        onSelect = { ThemeState.setAccent(context, it) },
+                    )
+                }
+
+                // ── 焦点框颜色（只有 TV 界面显示焦点框） ──
+                if (adaptive.isTv) {
+                    LumioSectionCard(title = "焦点颜色", hint = "遥控器当前选中项的边框与底色。") {
+                        SwatchChips(
+                            options = FocusColor.entries,
+                            selected = ThemeState.focusColor,
+                            label = { it.label },
+                            swatch = { option -> option.ring?.let { Color(it) } ?: LumioPrimary },
+                            onSelect = { ThemeState.setFocusColor(context, it) },
+                        )
+                    }
                 }
 
                 // ── 显示模式 ──
@@ -656,6 +690,69 @@ private fun <T> ChoiceChips(
                 selected = option == selected,
                 onClick = { onSelect(option) },
             )
+        }
+    }
+}
+
+/** 颜色单选：色点 + 名称的胶囊，选中项色点打勾（TV 上可逐个聚焦） */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> SwatchChips(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    /** 色点颜色；需要读取当前主题色，所以是 Composable */
+    swatch: @Composable (T) -> Color,
+    onSelect: (T) -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
+    ) {
+        options.forEach { option ->
+            val isSelected = option == selected
+            val dotColor = swatch(option)
+            FocusSurface(
+                onClick = { onSelect(option) },
+                shape = shape,
+                color = if (isSelected) LumioPrimaryLight900 else LumioContentBackground,
+                focusedColor = if (isSelected) LumioPrimaryLight900 else FocusFill,
+                focusedScale = 1.07f,
+            ) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .border(1.dp, if (isSelected) dotColor else LumioBorder, shape),
+                )
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.size(20.dp).background(dotColor, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = "已选中",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        label(option),
+                        fontSize = 14.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) LumioAccentText else LumioFont,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
