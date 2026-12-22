@@ -34,6 +34,17 @@ class MvViewModel(app: Application) : AndroidViewModel(app) {
     private val _uiState = MutableStateFlow(MvUiState())
     val uiState: StateFlow<MvUiState> = _uiState.asStateFlow()
 
+    /** 当前 MV 的播放进度与播放状态：界面因其它原因重建时从这里续播 */
+    var resumePositionMs = 0L
+        private set
+    var resumePlaying = true
+        private set
+
+    fun saveProgress(positionMs: Long, playing: Boolean) {
+        resumePositionMs = positionMs
+        resumePlaying = playing
+    }
+
     fun load(info: MusicInfo) {
         if (info.source != "wy" && info.source != "kg") {
             toast("该来源暂不支持MV")
@@ -46,6 +57,7 @@ class MvViewModel(app: Application) : AndroidViewModel(app) {
         }
         // 播放 MV 前暂停当前歌曲，避免歌曲与 MV 同时出声
         playerRepository.pause()
+        saveProgress(0L, true)
         _uiState.value = MvUiState(loading = true, title = "${info.name} - ${info.singer}")
         viewModelScope.launch {
             try {

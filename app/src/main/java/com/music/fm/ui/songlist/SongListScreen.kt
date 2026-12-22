@@ -235,6 +235,7 @@ private fun SongListGridContent(
                         selected = state.source == source,
                         onClick = { onSourceChange(source) },
                         modifier = Modifier.restorableFocus("source:$source"),
+                        large = adaptive.isTablet,
                     )
                 }
                 Spacer(Modifier.weight(1f))

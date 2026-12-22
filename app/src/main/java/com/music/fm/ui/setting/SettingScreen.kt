@@ -39,7 +39,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
@@ -64,6 +66,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,10 +80,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.music.fm.data.DisplayMode
+import com.music.fm.data.NavPages
 import com.music.fm.data.model.Qualitys
+import com.music.fm.data.model.Sources
 import com.music.fm.ui.adaptive.LocalAdaptive
 import com.music.fm.ui.component.LxIconButton
 import com.music.fm.ui.component.lxFocusable
+import kotlinx.coroutines.delay
 
 /** 设置页：自定义音源脚本、默认音质、显示模式、下载（三端自适应，TV 端全部可聚焦） */
 @OptIn(ExperimentalLayoutApi::class)
@@ -96,6 +103,8 @@ fun SettingScreen(
     onDeleteScript: (String) -> Unit,
     onSetQuality: (String) -> Unit,
     onSetDisplayMode: (DisplayMode) -> Unit,
+    onSetSourceOrder: (List<String>) -> Unit,
+    onSetNavOrder: (List<String>) -> Unit,
     onSetDownloadQuality: (String) -> Unit,
     onSetDownloadLyric: (Boolean) -> Unit,
     onSetWriteTags: (Boolean) -> Unit,
@@ -120,6 +129,8 @@ fun SettingScreen(
     val adaptive = LocalAdaptive.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showUrlDialog by remember { mutableStateOf(false) }
+    var showSourceOrderDialog by remember { mutableStateOf(false) }
+    var showNavOrderDialog by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(onImport) }
@@ -262,7 +273,10 @@ fun SettingScreen(
                                 onRefresh = { onRefreshScript(script.id) },
                                 onDelete = { onDeleteScript(script.id) },
                             )
-                            state.scriptTests[script.id]?.let { ScriptTestResult(it) }
+                            state.scriptTests[script.id]?.let { test ->
+                                val order = state.settings.sourceOrder
+                                ScriptTestResult(test.copy(items = test.items.sortedBy { order.indexOf(it.source) }))
+                            }
                         }
                     }
                 }
@@ -290,6 +304,22 @@ fun SettingScreen(
                         onSelect = onSetDisplayMode,
                     )
                 }
+
+                // ── 音乐平台排序 ──
+                SortOrderRow(
+                    title = "音乐平台排序",
+                    summary = state.settings.sourceOrder.joinToString(" · ") { Sources.label(it) },
+                    focusKey = "sourceOrder",
+                    onClick = { showSourceOrderDialog = true },
+                )
+
+                // ── 页面导航排序 ──
+                SortOrderRow(
+                    title = "页面导航排序",
+                    summary = state.settings.navOrder.joinToString(" · ") { NavPages.label(it) },
+                    focusKey = "navOrder",
+                    onClick = { showNavOrderDialog = true },
+                )
 
                 // ── 下载 ──
                 LumioSectionCard(
@@ -449,6 +479,34 @@ fun SettingScreen(
                 color = LumioFontLabel,
             )
         }
+    }
+
+    if (showSourceOrderDialog) {
+        SortOrderDialog(
+            title = "音乐平台排序",
+            initialOrder = state.settings.sourceOrder,
+            defaultOrder = Sources.online,
+            label = Sources::label,
+            onDismiss = { showSourceOrderDialog = false },
+            onConfirm = { order ->
+                onSetSourceOrder(order)
+                showSourceOrderDialog = false
+            },
+        )
+    }
+
+    if (showNavOrderDialog) {
+        SortOrderDialog(
+            title = "页面导航排序",
+            initialOrder = state.settings.navOrder,
+            defaultOrder = NavPages.all,
+            label = NavPages::label,
+            onDismiss = { showNavOrderDialog = false },
+            onConfirm = { order ->
+                onSetNavOrder(order)
+                showNavOrderDialog = false
+            },
+        )
     }
 
     if (showUrlDialog) {
@@ -689,7 +747,7 @@ private fun ScriptTestResult(test: ScriptTestState) {
             color = if (!test.running && okCount == 0) MaterialTheme.colorScheme.error else LumioFont,
         )
         test.items.forEach { item ->
-            val label = if (item.source.isEmpty()) "" else com.music.fm.data.model.Sources.label(item.source) + "　"
+            val label = if (item.source.isEmpty()) "" else Sources.label(item.source) + "　"
             val text = if (item.ok) {
                 "✓ $label${com.music.fm.data.model.Qualitys.label(item.quality)} · ${"%.1f".format(item.costMs / 1000f)}s"
             } else {
@@ -734,6 +792,130 @@ private fun SwitchOption(
             }
             Spacer(Modifier.width(12.dp))
             Switch(checked = checked, onCheckedChange = null)
+        }
+    }
+}
+
+/** 设置页里的排序入口行，标题下方附当前顺序 */
+@Composable
+private fun SortOrderRow(title: String, summary: String, focusKey: String, onClick: () -> Unit) {
+    LumioSectionCard {
+        FocusSurface(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .restorableFocus(focusKey),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = LumioFont)
+                    Text(
+                        summary,
+                        fontSize = 12.sp,
+                        color = LumioFontLabel,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LumioFontLabel)
+            }
+        }
+    }
+}
+
+/**
+ * 通用排序弹窗（音乐平台、页面导航共用）：用 ↑ / ↓ 调整顺序（触屏与遥控器通用），点「确定」后保存。
+ * TV 上移动后焦点跟随被移动的项，方便连续按。
+ */
+@Composable
+private fun SortOrderDialog(
+    title: String,
+    initialOrder: List<String>,
+    defaultOrder: List<String>,
+    label: (String) -> String,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit,
+) {
+    val isTv = LocalAdaptive.current.isTv
+    var order by remember { mutableStateOf(initialOrder) }
+    /** 最近一次移动：项 to 方向（-1 上移，1 下移） */
+    var lastMove by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val upFocus = remember { defaultOrder.associateWith { FocusRequester() } }
+    val downFocus = remember { defaultOrder.associateWith { FocusRequester() } }
+
+    fun move(source: String, step: Int) {
+        val from = order.indexOf(source)
+        val to = from + step
+        if (from < 0 || to !in order.indices) return
+        order = order.toMutableList().apply { add(to, removeAt(from)) }
+        lastMove = source to step
+    }
+
+    LaunchedEffect(order) {
+        val (source, step) = lastMove ?: return@LaunchedEffect
+        if (!isTv) return@LaunchedEffect
+        // 移到顶 / 底后同方向按钮已不可用，焦点换到反方向按钮
+        val index = order.indexOf(source)
+        val useUp = if (step < 0) index > 0 else index == order.lastIndex
+        val target = if (useUp) upFocus else downFocus
+        withFrameNanos { } // 等列表按新顺序完成布局
+        runCatching { target.getValue(source).requestFocus() }
+    }
+
+    LumioDialog(
+        onDismiss = onDismiss,
+        title = title,
+        autoFocus = false, // 第一个按钮（首项上移）不可用，焦点改给首项下移
+        actions = {
+            LumioButton(text = "取消", onClick = onDismiss, style = LumioButtonStyle.TEXT)
+            LumioButton(text = "确定", onClick = { onConfirm(order) })
+        },
+    ) {
+        LaunchedEffect(Unit) {
+            if (!isTv) return@LaunchedEffect
+            delay(80) // 等对话框首次布局完成
+            runCatching { downFocus.getValue(order.first()).requestFocus() }
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            order.forEachIndexed { index, source ->
+                key(source) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${index + 1}. ${label(source)}",
+                            fontSize = 16.sp,
+                            color = LumioFont,
+                            modifier = Modifier.weight(1f),
+                        )
+                        LxIconButton(
+                            onClick = { move(source, -1) },
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = "上移${label(source)}",
+                            enabled = index > 0,
+                            modifier = Modifier.focusRequester(upFocus.getValue(source)),
+                        )
+                        LxIconButton(
+                            onClick = { move(source, 1) },
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "下移${label(source)}",
+                            enabled = index < order.lastIndex,
+                            modifier = Modifier.focusRequester(downFocus.getValue(source)),
+                        )
+                    }
+                }
+            }
+            LumioButton(
+                text = "恢复默认顺序",
+                onClick = {
+                    lastMove = null
+                    order = defaultOrder
+                },
+                style = LumioButtonStyle.TEXT,
+            )
         }
     }
 }

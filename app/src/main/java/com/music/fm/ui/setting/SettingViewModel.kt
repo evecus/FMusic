@@ -16,7 +16,6 @@ import com.music.fm.data.UserScript
 import com.music.fm.data.UserScriptRepository
 import com.music.fm.data.RemoteScriptFetcher
 import com.music.fm.data.model.Qualitys
-import com.music.fm.data.model.Sources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +35,8 @@ data class ScriptTestState(
 
 data class SettingUiState(
     val settings: AppSettings = AppSettings(),
+    /** 已读到本地保存的设置（在此之前 [settings] 只是默认值） */
+    val settingsLoaded: Boolean = false,
     /** 脚本 id → 测试状态（仅展示，不影响启用 / 优先级） */
     val scriptTests: Map<String, ScriptTestState> = emptyMap(),
     val scripts: List<UserScript> = emptyList(),
@@ -63,7 +64,7 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             settingsRepository.settings.collect { s ->
-                _uiState.value = _uiState.value.copy(settings = s)
+                _uiState.value = _uiState.value.copy(settings = s, settingsLoaded = true)
             }
         }
         viewModelScope.launch {
@@ -223,7 +224,7 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── 音源可用性测试（只展示结果） ─────────────────────────────
 
-    private val testSources = listOf(Sources.KW, Sources.KG, Sources.TX, Sources.WY, Sources.MG)
+    private val testSources: List<String> get() = _uiState.value.settings.sourceOrder
 
     private fun updateTest(id: String, transform: (ScriptTestState) -> ScriptTestState) {
         _uiState.update { st ->
@@ -252,7 +253,7 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
             val text = userScriptRepository.readScript(id)
             graph.jsController.testUserScript(id, text, testSources, quality) { item ->
                 updateTest(id) { st ->
-                    st.copy(items = (st.items + item).sortedBy { testSources.indexOf(it.source) })
+                    st.copy(items = st.items + item)
                 }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -403,6 +404,14 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
     /** 屏幕层直接投递提示消息（如 TV 无文件选择器的兜底提示） */
     fun notifyMessage(msg: String) {
         _uiState.value = _uiState.value.copy(message = msg)
+    }
+
+    fun setNavOrder(order: List<String>) {
+        viewModelScope.launch { settingsRepository.setNavOrder(order) }
+    }
+
+    fun setSourceOrder(order: List<String>) {
+        viewModelScope.launch { settingsRepository.setSourceOrder(order) }
     }
 
     fun setDisplayMode(mode: DisplayMode) {

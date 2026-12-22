@@ -36,12 +36,35 @@ enum class DisplayMode(val key: String) {
     }
 }
 
+/** 左侧导航的页面（路由名），列表顺序即默认显示顺序 */
+object NavPages {
+    val all = listOf("mylist", "search", "leaderboard", "songlist", "download", "setting")
+
+    fun label(route: String): String = when (route) {
+        "mylist" -> "收藏"
+        "search" -> "搜索"
+        "leaderboard" -> "排行"
+        "songlist" -> "歌单"
+        "download" -> "下载"
+        "setting" -> "设置"
+        else -> route
+    }
+
+    /** 丢弃未知和重复项，缺失的页面按默认顺序补在末尾 */
+    fun normalizeOrder(saved: List<String>): List<String> =
+        (saved.filter { it in all } + all).distinct()
+}
+
 data class AppSettings(
     /** 启用的音源脚本 id，按优先级从高到低（取地址时依次兜底） */
     val apiScriptIds: List<String> = emptyList(),
     val defaultQuality: String = Qualitys.Q128,
     val searchSources: Set<String> = setOf(Sources.KW, Sources.KG, Sources.TX, Sources.WY, Sources.MG),
     val displayMode: DisplayMode = DisplayMode.AUTO,
+    /** 左侧导航页面的显示顺序 */
+    val navOrder: List<String> = NavPages.all,
+    /** 音乐平台显示顺序（搜索、排行榜、歌单等共用） */
+    val sourceOrder: List<String> = Sources.online,
     val writeTags: Boolean = true,
     val writeCover: Boolean = true,
     val writeEmbeddedLyric: Boolean = true,
@@ -79,6 +102,8 @@ class SettingsRepository(private val context: Context) {
         val DEFAULT_QUALITY = stringPreferencesKey("default_quality")
         val SEARCH_SOURCES = stringSetPreferencesKey("search_sources")
         val DISPLAY_MODE = stringPreferencesKey("display_mode")
+        val SOURCE_ORDER = stringPreferencesKey("source_order")
+        val NAV_ORDER = stringPreferencesKey("nav_order")
         val DOWNLOAD_QUALITY = stringPreferencesKey("download_quality")
         val DOWNLOAD_LYRIC = booleanPreferencesKey("download_lyric")
         val WRITE_TAGS = booleanPreferencesKey("write_tags")
@@ -97,6 +122,8 @@ class SettingsRepository(private val context: Context) {
             defaultQuality = prefs[Keys.DEFAULT_QUALITY] ?: Qualitys.Q128,
             searchSources = prefs[Keys.SEARCH_SOURCES] ?: AppSettings().searchSources,
             displayMode = DisplayMode.fromKey(prefs[Keys.DISPLAY_MODE]),
+            sourceOrder = Sources.normalizeOrder(prefs[Keys.SOURCE_ORDER]?.split(',').orEmpty()),
+            navOrder = NavPages.normalizeOrder(prefs[Keys.NAV_ORDER]?.split(',').orEmpty()),
             downloadQuality = prefs[Keys.DOWNLOAD_QUALITY] ?: Qualitys.Q128,
             downloadLyric = prefs[Keys.DOWNLOAD_LYRIC] ?: false,
             writeTags = prefs[Keys.WRITE_TAGS] ?: true,
@@ -123,6 +150,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setDisplayMode(mode: DisplayMode) {
         context.dataStore.edit { it[Keys.DISPLAY_MODE] = mode.key }
+    }
+
+    suspend fun setSourceOrder(order: List<String>) {
+        context.dataStore.edit { it[Keys.SOURCE_ORDER] = Sources.normalizeOrder(order).joinToString(",") }
+    }
+
+    suspend fun setNavOrder(order: List<String>) {
+        context.dataStore.edit { it[Keys.NAV_ORDER] = NavPages.normalizeOrder(order).joinToString(",") }
     }
 
     suspend fun setDownloadQuality(quality: String) {

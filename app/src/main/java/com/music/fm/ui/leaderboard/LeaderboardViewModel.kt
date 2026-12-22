@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,7 +27,7 @@ import kotlinx.coroutines.withContext
  */
 data class LeaderboardUiState(
     val source: String = Sources.KW,
-    val enabledSources: List<String> = LeaderboardViewModel.LEADERBOARD_SOURCES,
+    val enabledSources: List<String> = Sources.online,
     val boards: List<BoardItem> = emptyList(),
     val currentBoard: BoardItem? = null,
     val songs: List<MusicInfo> = emptyList(),
@@ -53,7 +55,22 @@ class LeaderboardViewModel(app: Application) : AndroidViewModel(app) {
     private var loadSeq = 0
 
     init {
-        loadBoards(_uiState.value.source, selectFirst = true)
+        viewModelScope.launch {
+            var initialized = false
+            graph.settingsRepository.settings
+                .map { it.sourceOrder }
+                .distinctUntilChanged()
+                .collect { order ->
+                    _uiState.value = _uiState.value.copy(enabledSources = order)
+                    // 首次进入默认选中排在第一的平台；之后调整顺序不打断当前浏览
+                    if (!initialized) {
+                        initialized = true
+                        val first = order.first()
+                        _uiState.value = _uiState.value.copy(source = first)
+                        loadBoards(first, selectFirst = true)
+                    }
+                }
+        }
     }
 
     fun setSource(source: String) {
@@ -204,9 +221,6 @@ class LeaderboardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        /** 支持排行榜的五个平台（对齐 mobile 版 leaderboard state.sources） */
-        val LEADERBOARD_SOURCES = listOf(Sources.KW, Sources.KG, Sources.TX, Sources.WY, Sources.MG)
-
         val Factory = viewModelFactory {
             initializer {
                 val app = this[androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MusicApplication

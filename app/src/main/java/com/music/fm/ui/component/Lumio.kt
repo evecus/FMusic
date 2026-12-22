@@ -106,6 +106,8 @@ fun LumioTab(
     focusRequester: FocusRequester? = null,
     /** 手机端 5 个音源 Tab 平分一行时使用更小的水平内边距，避免文字被裁切 */
     compact: Boolean = false,
+    /** 平板排行榜 / 歌单的音源 Tab 用略大的字号 */
+    large: Boolean = false,
 ) {
     val adaptive = LocalAdaptive.current
     FocusSurface(
@@ -119,14 +121,14 @@ fun LumioTab(
     ) {
         Column(
             modifier = Modifier.padding(
-                horizontal = if (adaptive.isTv) 18.dp else if (compact) 2.dp else 14.dp,
+                horizontal = if (adaptive.isTv) 18.dp else if (compact) 2.dp else if (large) 10.dp else 14.dp,
                 vertical = 8.dp,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = label,
-                fontSize = if (selected) 16.sp else 15.sp,
+                fontSize = if (large) { if (selected) 19.sp else 18.sp } else { if (selected) 16.sp else 15.sp },
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = if (selected) LumioPrimary else LumioFont,
                 maxLines = 1,

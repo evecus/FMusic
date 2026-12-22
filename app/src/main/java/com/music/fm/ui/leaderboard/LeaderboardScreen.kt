@@ -156,6 +156,7 @@ fun LeaderboardScreen(
                                     modifier = (if (adaptive.isTv) Modifier else Modifier.weight(1f))
                                         .restorableFocus("source:$source"),
                                     compact = !adaptive.isTv,
+                                    large = adaptive.isTablet,
                                 )
                             }
                         }

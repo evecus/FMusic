@@ -17,6 +17,13 @@ object Sources {
 
     val all = listOf(KW, KG, TX, WY, MG, XM)
 
+    /** 界面上可选的五个平台，同时也是默认显示顺序 */
+    val online = listOf(KW, KG, TX, WY, MG)
+
+    /** 整理保存的顺序：丢弃未知和重复项，缺失的平台按默认顺序补在末尾 */
+    fun normalizeOrder(saved: List<String>): List<String> =
+        (saved.filter { it in online } + online).distinct()
+
     fun label(source: String): String = when (source) {
         KW -> "酷我"
         KG -> "酷狗"

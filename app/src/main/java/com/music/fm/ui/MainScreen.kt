@@ -1,5 +1,6 @@
 package com.music.fm.ui
 
+import com.music.fm.data.NavPages
 import com.music.fm.ui.component.tvKeepFocus
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -133,13 +134,16 @@ private data class NavTab(val route: String, val label: String, val icon: ImageV
 
 /** 导航项（播放不在其中：手机/平板经迷你播放条进入，TV 经左侧导航栏顶部按钮进入） */
 private val tabs = listOf(
-    NavTab("mylist", "收藏", Icons.Default.Favorite),
-    NavTab("search", "搜索", Icons.Default.Search),
-    NavTab("leaderboard", "排行", Icons.Default.FormatListNumbered),
-    NavTab("songlist", "歌单", Icons.AutoMirrored.Filled.QueueMusic),
-    NavTab("download", "下载", Icons.Default.Download),
-    NavTab("setting", "设置", Icons.Default.Settings),
+    NavTab("mylist", NavPages.label("mylist"), Icons.Default.Favorite),
+    NavTab("search", NavPages.label("search"), Icons.Default.Search),
+    NavTab("leaderboard", NavPages.label("leaderboard"), Icons.Default.FormatListNumbered),
+    NavTab("songlist", NavPages.label("songlist"), Icons.AutoMirrored.Filled.QueueMusic),
+    NavTab("download", NavPages.label("download"), Icons.Default.Download),
+    NavTab("setting", NavPages.label("setting"), Icons.Default.Settings),
 )
+
+/** 按用户设置的顺序排列导航项 */
+private fun orderedTabs(order: List<String>): List<NavTab> = tabs.sortedBy { order.indexOf(it.route) }
 
 /** 播放页为独立全屏页面，不显示导航与迷你播放条 */
 private val chromelessRoutes = setOf("play")
@@ -157,7 +161,6 @@ private val miniOverlaySpace = 76.dp
 fun MainScreen(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route ?: "mylist"
 
     val searchViewModel: SearchViewModel = viewModel(factory = SearchViewModel.Factory)
     val leaderboardViewModel: LeaderboardViewModel = viewModel(factory = LeaderboardViewModel.Factory)
@@ -170,6 +173,12 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
     val playerState by playViewModel.playerRepository.uiState.collectAsStateWithLifecycle()
     val settingState by settingViewModel.uiState.collectAsState()
+
+    // 起始页取决于保存的导航顺序：读到设置前先不搭建界面
+    if (!settingState.settingsLoaded) return
+    // 只在启动时取一次：运行中调整顺序不能改变 NavHost 的起始页
+    val startRoute = rememberSaveable { settingState.settings.navOrder.first() }
+    val currentRoute = backStackEntry?.destination?.route ?: startRoute
 
     // 注入设备形态（含用户显示模式覆盖），TV 端同时放大字号
     ProvideAdaptive(displayMode = settingState.settings.displayMode) {
@@ -204,6 +213,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
             MainScaffold(
                 navController = navController,
                 currentRoute = currentRoute,
+                startRoute = startRoute,
                 searchViewModel = searchViewModel,
                 leaderboardViewModel = leaderboardViewModel,
                 songListViewModel = songListViewModel,
@@ -231,6 +241,7 @@ private fun findActivityWindow(view: android.view.View): android.view.Window? {
 private fun MainScaffold(
     navController: NavHostController,
     currentRoute: String,
+    startRoute: String,
     searchViewModel: SearchViewModel,
     leaderboardViewModel: LeaderboardViewModel,
     songListViewModel: SongListViewModel,
@@ -374,6 +385,7 @@ private fun MainScaffold(
                 // TV / 平板不放内容，避免按左键把焦点移到看不见的地方
                 if (adaptive.isPhone) {
                     NavDrawerContent(
+                        navTabs = orderedTabs(settingUiState.settings.navOrder),
                         currentRoute = currentRoute,
                         onSelect = { route ->
                             scope.launch { drawerState.close() }
@@ -407,7 +419,7 @@ private fun MainScaffold(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     NavHost(
                         navController = navController,
-                        startDestination = "mylist",
+                        startDestination = startRoute,
                         modifier = Modifier
                             .fillMaxSize(),
                     ) {
@@ -526,6 +538,8 @@ private fun MainScaffold(
                             onDeleteScript = settingViewModel::deleteScript,
                             onSetQuality = settingViewModel::setQuality,
                             onSetDisplayMode = settingViewModel::setDisplayMode,
+                            onSetSourceOrder = settingViewModel::setSourceOrder,
+                            onSetNavOrder = settingViewModel::setNavOrder,
                             onSetDownloadQuality = settingViewModel::setDownloadQuality,
                             onSetDownloadLyric = settingViewModel::setDownloadLyric,
                             onSetWriteTags = settingViewModel::setWriteTags,
@@ -586,6 +600,7 @@ private fun MainScaffold(
             Row(modifier = modifier.fillMaxSize()) {
                 if (!hideSideNav) {
                     SideNavBar(
+                        navTabs = orderedTabs(settingUiState.settings.navOrder),
                         currentRoute = currentRoute,
                         navFocus = navFocus,
                         playEntryFocus = playEntryFocus,
@@ -612,7 +627,7 @@ private fun MainScaffold(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = "mylist",
+                        startDestination = startRoute,
                         modifier = Modifier
                             .fillMaxSize(),
                     ) {
@@ -769,6 +784,8 @@ private fun MainScaffold(
                                     onDeleteScript = settingViewModel::deleteScript,
                                     onSetQuality = settingViewModel::setQuality,
                                     onSetDisplayMode = settingViewModel::setDisplayMode,
+                                    onSetSourceOrder = settingViewModel::setSourceOrder,
+                                    onSetNavOrder = settingViewModel::setNavOrder,
                                     onSetDownloadQuality = settingViewModel::setDownloadQuality,
                                     onSetDownloadLyric = settingViewModel::setDownloadLyric,
                                     onSetWriteTags = settingViewModel::setWriteTags,
@@ -839,6 +856,9 @@ private fun MainScaffold(
         MvPlayerDialog(
             url = url,
             title = mvState.title,
+            startPositionMs = mvViewModel.resumePositionMs,
+            startPlaying = mvViewModel.resumePlaying,
+            onSaveProgress = mvViewModel::saveProgress,
             onDismiss = { mvViewModel.dismiss() },
         )
     }
@@ -970,12 +990,13 @@ private fun NavItemRow(
 /** 手机抽屉导航内容：导航项（点击进入对应页面并关闭抽屉） */
 @Composable
 private fun NavDrawerContent(
+    navTabs: List<NavTab>,
     currentRoute: String,
     onSelect: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxHeight()) {
         Spacer(Modifier.statusBarsPadding().height(16.dp))
-        tabs.forEach { tab ->
+        navTabs.forEach { tab ->
             NavItemRow(
                 tab = tab,
                 selected = currentRoute == tab.route,
@@ -1000,6 +1021,7 @@ private fun NavDrawerContent(
  */
 @Composable
 private fun SideNavBar(
+    navTabs: List<NavTab>,
     currentRoute: String,
     navFocus: FocusRequester,
     playEntryFocus: FocusRequester,
@@ -1016,6 +1038,7 @@ private fun SideNavBar(
 ) {
     if (isTv) {
         TvSideRail(
+            navTabs = navTabs,
             currentRoute = currentRoute,
             navFocus = navFocus,
             playEntryFocus = playEntryFocus,
@@ -1034,11 +1057,11 @@ private fun SideNavBar(
     ) {
         Column(
             modifier = Modifier
-                .width(140.dp)
+                .width(168.dp)
                 .fillMaxHeight(),
         ) {
             Spacer(Modifier.statusBarsPadding().height(16.dp))
-            tabs.forEach { tab ->
+            navTabs.forEach { tab ->
                 val selected = currentRoute == tab.route
                 NavItemRow(
                     tab = tab,
@@ -1064,6 +1087,7 @@ private fun SideNavBar(
  */
 @Composable
 private fun TvSideRail(
+    navTabs: List<NavTab>,
     currentRoute: String,
     navFocus: FocusRequester,
     playEntryFocus: FocusRequester,
@@ -1098,7 +1122,7 @@ private fun TvSideRail(
                     modifier = Modifier.focusRequester(playEntryFocus),
                 )
                 Spacer(Modifier.height(18.dp))
-                tabs.forEach { tab ->
+                navTabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     NavItemColumn(
                         tab = tab,

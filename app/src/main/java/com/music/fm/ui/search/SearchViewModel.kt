@@ -16,7 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -28,7 +29,7 @@ data class SearchUiState(
     /** 已提交搜索的关键词 */
     val searchText: String = "",
     val source: String = Sources.KW,
-    val enabledSources: List<String> = listOf(Sources.KW, Sources.KG, Sources.TX, Sources.WY, Sources.MG),
+    val enabledSources: List<String> = Sources.online,
     /** 搜索建议（tipSearch，防抖后更新） */
     val tips: List<String> = emptyList(),
     /** 当前音源的热门搜索词 */
@@ -70,16 +71,26 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            val sources = settings.searchSources.toList()
-            val savedSource = prefs.getString(KEY_SOURCE, null)
-            _uiState.value = _uiState.value.copy(
-                enabledSources = sources,
-                source = if (savedSource != null && sources.contains(savedSource)) savedSource
-                else sources.firstOrNull() ?: Sources.KW,
-                history = loadHistory(),
-            )
-            loadHotList(_uiState.value.source)
+            var initialized = false
+            settingsRepository.settings
+                .map { s -> s.sourceOrder.filter { it in s.searchSources } }
+                .distinctUntilChanged()
+                .collect { sources ->
+                    if (!initialized) {
+                        initialized = true
+                        val savedSource = prefs.getString(KEY_SOURCE, null)
+                        _uiState.value = _uiState.value.copy(
+                            enabledSources = sources,
+                            source = if (savedSource != null && sources.contains(savedSource)) savedSource
+                            else sources.firstOrNull() ?: Sources.KW,
+                            history = loadHistory(),
+                        )
+                        loadHotList(_uiState.value.source)
+                    } else {
+                        // 运行中调整顺序：只改排列，保留当前选中的平台和搜索结果
+                        _uiState.value = _uiState.value.copy(enabledSources = sources)
+                    }
+                }
         }
     }
 
