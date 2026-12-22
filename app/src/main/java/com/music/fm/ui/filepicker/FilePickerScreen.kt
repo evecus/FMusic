@@ -1,5 +1,10 @@
 package com.music.fm.ui.filepicker
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.music.fm.ui.component.FocusReturn
+import com.music.fm.ui.component.LocalFocusMemory
+import com.music.fm.ui.component.ProvideFocusMemory
+import com.music.fm.ui.component.restorableFocus
 import java.io.File
 import android.Manifest
 import android.content.Context
@@ -125,19 +130,18 @@ private fun FilePickerContent(
 
     // 物理返回键完全替代界面「上级目录」：先回浏览历史，空了再关闭本页。
     // 显式调用 onDismiss 退出，不依赖 NavHost 的默认返回处理。
+    val dirStates = rememberSaveableStateHolder()
     androidx.activity.compose.BackHandler {
         if (history.isNotEmpty()) {
+            FocusReturn.arm()
+            dirStates.removeState(currentDir.absolutePath)
             currentDir = history.removeAt(history.lastIndex)
         } else {
             onDismiss()
         }
     }
 
-    // 进入目录后自动聚焦首行，遥控器有起点（LazyColumn 条目延迟组合，逐帧重试）
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(currentDir) {
-        firstFocus.requestFocusWhenReady()
-    }
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = adaptive.pagePadding, vertical = 12.dp)) {
         // 标题 + 当前路径
@@ -161,50 +165,62 @@ private fun FilePickerContent(
         )
         Spacer(Modifier.height(12.dp))
 
-        when {
-            entries.isEmpty() -> Box(
-                Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "此目录下没有可导入的 ${extensions.joinToString(" / ") { ".$it" }} 文件",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    // 空目录没有列表行，把焦点落在提示文字上，保证遥控器有起点
-                    modifier = Modifier
-                        .focusRequester(firstFocus)
-                        .lxFocusable(shape = RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                )
-            }
-            else -> LazyColumn(
-                state = rememberLazyListState(),
-                modifier = Modifier.fillMaxSize(),
-                // 首行 / 末行放大后需要上下留白，否则被列表视口裁掉
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                itemsIndexed(entries) { index, entry ->
-                    val isDir = entry.isDirectory
-                    PickerRow(
-                        icon = if (isDir) Icons.Default.Folder else Icons.Default.Description,
-                        iconTint = if (isDir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                        title = entry.name,
-                        subtitle = when {
-                            atRoot && roots.contains(entry) -> "存储根目录"
-                            isDir -> "目录"
-                            else -> formatSize(entry.length())
-                        },
-                        focusRequester = if (index == 0) firstFocus else null,
-                        onClick = {
-                            if (isDir) {
-                                goTo(entry)
-                            } else {
-                                onFileSelected(entry.absolutePath)
-                            }
-                        },
-                    )
+        // 每级目录单独保存滚动位置与焦点，返回上级时恢复
+        dirStates.SaveableStateProvider(currentDir.absolutePath) {
+            ProvideFocusMemory {
+                // 新进入的目录聚焦首行，遥控器有起点（LazyColumn 条目延迟组合，逐帧重试）
+                val memory = LocalFocusMemory.current
+                val restoring = remember { FocusReturn.pending && memory?.key != null }
+                LaunchedEffect(Unit) {
+                    if (!restoring) firstFocus.requestFocusWhenReady()
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+                when {
+                    entries.isEmpty() -> Box(
+                        Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "此目录下没有可导入的 ${extensions.joinToString(" / ") { ".$it" }} 文件",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            // 空目录没有列表行，把焦点落在提示文字上，保证遥控器有起点
+                            modifier = Modifier
+                                .focusRequester(firstFocus)
+                                .lxFocusable(shape = RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                        )
+                    }
+                    else -> LazyColumn(
+                        state = rememberLazyListState(),
+                        modifier = Modifier.fillMaxSize(),
+                        // 首行 / 末行放大后需要上下留白，否则被列表视口裁掉
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        itemsIndexed(entries) { index, entry ->
+                            val isDir = entry.isDirectory
+                            PickerRow(
+                                icon = if (isDir) Icons.Default.Folder else Icons.Default.Description,
+                                iconTint = if (isDir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                title = entry.name,
+                                subtitle = when {
+                                    atRoot && roots.contains(entry) -> "存储根目录"
+                                    isDir -> "目录"
+                                    else -> formatSize(entry.length())
+                                },
+                                focusRequester = if (index == 0) firstFocus else null,
+                                modifier = Modifier.restorableFocus(entry.absolutePath),
+                                onClick = {
+                                    if (isDir) {
+                                        goTo(entry)
+                                    } else {
+                                        onFileSelected(entry.absolutePath)
+                                    }
+                                },
+                            )
+                        }
+                        item { Spacer(Modifier.height(24.dp)) }
+                    }
+                }
             }
         }
     }
@@ -218,10 +234,11 @@ private fun PickerRow(
     subtitle: String,
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         shape = RoundedCornerShape(16.dp),

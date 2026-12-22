@@ -122,13 +122,15 @@ fun FocusSurface(
                 disabledContentColor = contentColor.copy(alpha = 0.45f),
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
-            border = ClickableSurfaceDefaults.border(
-                focusedBorder = if (showRing) {
+            border = run {
+                val ring = if (showRing) {
                     Border(border = BorderStroke(3.dp, FocusRing), shape = shape)
                 } else {
                     Border.None
-                },
-            ),
+                }
+                // 不可用的控件仍可获得焦点，同样要画焦点框，否则看起来像焦点消失
+                ClickableSurfaceDefaults.border(focusedBorder = ring, focusedDisabledBorder = ring)
+            },
         ) {
             Box(
                 modifier = Modifier.layout { measurable, constraints ->
@@ -265,6 +267,7 @@ fun LumioDialog(
                         else -> Modifier.fillMaxWidth(0.92f)
                     }
                 )
+                .tvKeepFocus()
                 .shadow(20.dp, cardShape)
                 .clip(cardShape)
                 .background(Color.White)

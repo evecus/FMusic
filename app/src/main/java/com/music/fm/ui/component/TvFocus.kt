@@ -1,5 +1,7 @@
 package com.music.fm.ui.component
 
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,6 +94,30 @@ fun Modifier.lxFocusable(
         if (showBorder) result = result.focusFrame(focused, shape)
     }
     result
+}
+
+/**
+ * TV：方向键走到边界时焦点原地不动。
+ *
+ * 子节点没有处理的方向键由这里接管：有目标就移过去，没有就吞掉按键，
+ * 不再交给系统默认的焦点查找（它在边界处可能把焦点移出界面，看起来像“焦点消失”）。
+ * 挂在每个独立窗口的根上：主界面、对话框、下拉菜单、底部弹层。
+ */
+fun Modifier.tvKeepFocus(): Modifier = composed {
+    if (!LocalAdaptive.current.isTv) return@composed this
+    val focusManager = LocalFocusManager.current
+    onKeyEvent { event ->
+        val direction = when (event.key) {
+            Key.DirectionLeft -> FocusDirection.Left
+            Key.DirectionRight -> FocusDirection.Right
+            Key.DirectionUp -> FocusDirection.Up
+            Key.DirectionDown -> FocusDirection.Down
+            else -> return@onKeyEvent false
+        }
+        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+        focusManager.moveFocus(direction)
+        true
+    }
 }
 
 /**
@@ -193,7 +219,11 @@ fun LxDropdownMenu(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val firstFocus = remember { FocusRequester() }
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest, modifier = modifier) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.tvKeepFocus(),
+    ) {
         CompositionLocalProvider(LocalMenuFirstFocus provides firstFocus) {
             content()
         }

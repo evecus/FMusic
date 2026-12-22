@@ -1,5 +1,6 @@
 package com.music.fm.ui.download
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.music.fm.ui.component.overlayPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
@@ -87,7 +88,7 @@ fun DownloadScreen(
     modifier: Modifier = Modifier,
 ) {
     val adaptive = LocalAdaptive.current
-    var tab by remember { mutableStateOf(DownloadTab.SONG) }
+    var tab by rememberSaveable { mutableStateOf(DownloadTab.SONG) }
     val filtered = tasks.filter {
         if (tab == DownloadTab.SONG) it.type == DownloadTaskType.SONG
         else it.type == DownloadTaskType.MV

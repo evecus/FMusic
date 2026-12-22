@@ -94,6 +94,7 @@ fun MvPlayerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .tvKeepFocus()
                 .let { m -> if (!adaptive.isTv) m.statusBarsPadding() else m },
         ) {
             AndroidView(

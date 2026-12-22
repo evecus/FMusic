@@ -57,7 +57,8 @@ class SongExtraMenuItem(
  *
  * TV 焦点导航：
  *  - [focusRequester]：外部（歌曲行）按右键时把焦点引到本按钮；
- *  - [onBackFocus]：按钮聚焦时按左键把焦点还给歌曲行。
+ *  - [onBackFocus]：按钮聚焦时按左键把焦点还给歌曲行；
+ *  - [onExitRight]：按钮聚焦时按右键的去向（分页歌曲页用于跨列 / 翻页）；null = 系统默认。
  */
 @Composable
 fun SongMoreButton(
@@ -68,6 +69,7 @@ fun SongMoreButton(
     onBackFocus: (() -> Unit)? = null,
     extraItems: List<SongExtraMenuItem> = emptyList(),
     icon: (@Composable () -> Unit)? = null,
+    onExitRight: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val adaptive = LocalAdaptive.current
@@ -85,6 +87,18 @@ fun SongMoreButton(
                                 event.key == Key.DirectionLeft
                             ) {
                                 onBackFocus()
+                                true
+                            } else false
+                        }
+                    } else Modifier
+                )
+                .then(
+                    if (onExitRight != null && adaptive.isTv) {
+                        Modifier.onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown &&
+                                event.key == Key.DirectionRight
+                            ) {
+                                onExitRight()
                                 true
                             } else false
                         }

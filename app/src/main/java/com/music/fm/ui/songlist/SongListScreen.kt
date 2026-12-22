@@ -1,5 +1,11 @@
 package com.music.fm.ui.songlist
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.music.fm.ui.component.FocusReturn
+import com.music.fm.ui.component.LocalFocusMemory
+import com.music.fm.ui.component.ProvideFocusMemory
+import com.music.fm.ui.component.restorableFocus
 import com.music.fm.ui.component.overlayPadding
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import com.music.fm.ui.component.requestFocusWhenReady
@@ -121,51 +127,57 @@ fun SongListScreen(
     modifier: Modifier = Modifier,
 ) {
     val detail = state.detail
-    // 是否进过歌单详情：只有“从详情返回”时才把焦点交给第一张歌单卡片，
-    // 通过侧栏进入本页时不抢焦点
-    var hadDetail by remember { mutableStateOf(false) }
-    LaunchedEffect(detail != null) { if (detail != null) hadDetail = true }
-    if (detail != null) {
-        val adaptive = LocalAdaptive.current
-        if (adaptive.isTv) {
-            // TV：独立双列分页歌曲页（每页 10 首，遥控器返回键回歌单网格）
-            SongListTvPagedDetail(
-                detail = detail,
-                onBack = onCloseDetail,
-                onPlay = onPlay,
-                onLoadMore = onLoadMoreDetail,
-                onCollect = onCollectPlaylist,
-                actions = actions,
-                playingKey = playingKey,
-                modifier = modifier,
-            )
-        } else {
-            SongListDetailContent(
-                state = state,
-                detail = detail,
-                onBack = onCloseDetail,
-                onPlay = onPlay,
-                onLoadMore = onLoadMoreDetail,
-                onCollect = onCollectPlaylist,
-                actions = actions,
-                playingKey = playingKey,
-                onOpenDrawer = onOpenDrawer,
-                modifier = modifier,
-            )
+    // 网格与详情各自保存状态：被盖住的一方离开组合树，返回时恢复滚动位置与焦点
+    val pages = rememberSaveableStateHolder()
+    val closeDetail = {
+        FocusReturn.arm()
+        pages.removeState("detail") // 详情已退出，下次打开从头开始
+        onCloseDetail()
+    }
+    pages.SaveableStateProvider(if (detail != null) "detail" else "grid") {
+        ProvideFocusMemory {
+            if (detail != null) {
+                val adaptive = LocalAdaptive.current
+                if (adaptive.isTv) {
+                    // TV：独立双列分页歌曲页（每页 10 首，遥控器返回键回歌单网格）
+                    SongListTvPagedDetail(
+                        detail = detail,
+                        onBack = closeDetail,
+                        onPlay = onPlay,
+                        onLoadMore = onLoadMoreDetail,
+                        onCollect = onCollectPlaylist,
+                        actions = actions,
+                        playingKey = playingKey,
+                        modifier = modifier,
+                    )
+                } else {
+                    SongListDetailContent(
+                        state = state,
+                        detail = detail,
+                        onBack = closeDetail,
+                        onPlay = onPlay,
+                        onLoadMore = onLoadMoreDetail,
+                        onCollect = onCollectPlaylist,
+                        actions = actions,
+                        playingKey = playingKey,
+                        onOpenDrawer = onOpenDrawer,
+                        modifier = modifier,
+                    )
+                }
+            } else {
+                SongListGridContent(
+                    state = state,
+                    onSourceChange = onSourceChange,
+                    onSortChange = onSortChange,
+                    onTagChange = onTagChange,
+                    onOpenDetail = onOpenDetail,
+                    onOpenDetailById = onOpenDetailById,
+                    onLoadMore = onLoadMoreLists,
+                    onOpenDrawer = onOpenDrawer,
+                    modifier = modifier,
+                )
+            }
         }
-    } else {
-        SongListGridContent(
-            state = state,
-            onSourceChange = onSourceChange,
-            onSortChange = onSortChange,
-            onTagChange = onTagChange,
-            onOpenDetail = onOpenDetail,
-            onOpenDetailById = onOpenDetailById,
-            onLoadMore = onLoadMoreLists,
-            autoFocusFirst = hadDetail,
-            onOpenDrawer = onOpenDrawer,
-            modifier = modifier,
-        )
     }
 }
 
@@ -183,7 +195,6 @@ private fun SongListGridContent(
     onLoadMore: () -> Unit,
     onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    autoFocusFirst: Boolean = false,
 ) {
     val adaptive = LocalAdaptive.current
     val gridState = rememberLazyGridState()
@@ -223,6 +234,7 @@ private fun SongListGridContent(
                         label = Sources.label(source),
                         selected = state.source == source,
                         onClick = { onSourceChange(source) },
+                        modifier = Modifier.restorableFocus("source:$source"),
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -232,21 +244,21 @@ private fun SongListGridContent(
                         text = sort.name,
                         selected = state.sortId == sort.id,
                         onClick = { onSortChange(sort) },
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp).restorableFocus("sort:${sort.id}"),
                     )
                 }
                 // 打开：输入歌单链接 / ID 直接进详情（对齐 mobile 版「打开」）
                 LumioTagPill(
                     text = "打开",
                     onClick = { showOpenDialog = true },
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp).restorableFocus("open"),
                 )
                 // 标签筛选
                 LumioTagPill(
                     text = if (state.tagId.isNotEmpty()) state.tagName else "筛选",
                     selected = state.tagId.isNotEmpty(),
                     onClick = { showFilterDialog = true },
-                    modifier = Modifier.padding(start = 4.dp),
+                    modifier = Modifier.padding(start = 4.dp).restorableFocus("filter"),
                 )
             }
         } else {
@@ -317,7 +329,6 @@ private fun SongListGridContent(
             state = state,
             gridState = gridState,
             onOpenDetail = onOpenDetail,
-            autoFocusFirst = autoFocusFirst,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -495,14 +506,16 @@ private fun SongListGridBody(
     gridState: LazyGridState,
     onOpenDetail: (SongListItem) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusFirst: Boolean = false,
 ) {
     val itemSpacing = if (adaptive.isTv) 16.dp else 12.dp
     // 从详情返回时把焦点交给第一张卡片（遥控器方向键立即可用）。
     // 不能给整个网格容器套 focusable()：容器会成为“看不见的焦点目标”，
     // 从侧栏 / 顶部 Tab 用方向键进入时焦点落在容器上，进不了卡片。
     val firstCardFocus = remember { FocusRequester() }
-    if (autoFocusFirst) {
+    // 返回时默认由 restorableFocus 回到原来的项；没有记录时才落到第一张卡片
+    val memory = LocalFocusMemory.current
+    val focusFirst = remember { FocusReturn.pending && memory?.key == null }
+    if (focusFirst) {
         LaunchedEffect(state.lists.isNotEmpty()) {
             if (state.lists.isNotEmpty()) firstCardFocus.requestFocusWhenReady()
         }
@@ -532,6 +545,7 @@ private fun SongListGridBody(
                         item = item,
                         onClick = { onOpenDetail(item) },
                         incomingFocus = if (index == 0) firstCardFocus else null,
+                        modifier = Modifier.restorableFocus("card:${item.source}-${item.id}"),
                     )
                 }
                 if (state.loadingMore) {
@@ -567,11 +581,12 @@ private fun PlaylistCard(
     item: SongListItem,
     onClick: () -> Unit,
     incomingFocus: FocusRequester? = null,
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
     com.music.fm.ui.component.FocusSurface(
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(4.dp)
             .then(if (incomingFocus != null) Modifier.focusRequester(incomingFocus) else Modifier),
@@ -649,7 +664,7 @@ private fun SongListTvPagedDetail(
     modifier: Modifier = Modifier,
 ) {
     val pageSize = 10
-    var page by remember(detail.id) { mutableStateOf(0) }
+    var page by rememberSaveable(detail.id) { mutableStateOf(0) }
     val start = page * pageSize
     com.music.fm.ui.component.LumioPagedSongPage(
         title = detail.info?.name ?: "歌单详情",
@@ -664,6 +679,7 @@ private fun SongListTvPagedDetail(
         onPlay = onPlay,
         actions = actions,
         playingKey = playingKey,
+        onPrefetch = onLoadMore,
         onBack = onBack,
         topBarActions = {
             // 收藏歌单：后台拉取歌单全部歌曲后弹目标歌单选择（对齐 mobile 版 handleCollect）

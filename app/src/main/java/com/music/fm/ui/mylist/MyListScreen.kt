@@ -1,5 +1,11 @@
 package com.music.fm.ui.mylist
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.music.fm.ui.component.FocusReturn
+import com.music.fm.ui.component.LocalFocusMemory
+import com.music.fm.ui.component.ProvideFocusMemory
+import com.music.fm.ui.component.restorableFocus
 import com.music.fm.ui.component.overlayPadding
 import com.music.fm.ui.component.requestFocusWhenReady
 import androidx.compose.foundation.background
@@ -259,127 +265,138 @@ private fun MyListContent(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(onImportList) }
     val activeList = state.lists.firstOrNull { it.id == state.activeListId }
-    // 只有“从歌曲页返回”时才把焦点交给第一张卡片，通过侧栏进入本页时不抢焦点
-    var hadDetail by remember { mutableStateOf(false) }
-    LaunchedEffect(showGrid) { if (!showGrid) hadDetail = true }
+    // 歌单 Grid 与歌曲页各自保存状态：被盖住的一方离开组合树，返回时恢复
+    val pages = rememberSaveableStateHolder()
+    val backToGrid = {
+        FocusReturn.arm()
+        pages.removeState("songs") // 歌曲页已退出，下次进入从头开始
+        onShowGridChange(true)
+    }
 
-    if (showGrid) {
-        Column(modifier = modifier.fillMaxSize()) {
-            // 顶部标题 + 新建入口
-            LumioPageHeader(
-                title = "收藏",
-                onMenu = onOpenDrawer,
-                actions = {
-                    // 三端统一：文字按钮「新增」，靠右
-                    LumioHeaderTextButton(text = "新增", onClick = onCreate)
-                },
-            )
-            MyListGrid(
-                lists = state.lists,
-                columns = adaptive.gridColumns,
-                onSelect = { list ->
-                    onShowGridChange(false)
-                    onSelectList(list.id)
-                },
-                onMenu = { menuTarget = it },
-                autoFocusFirst = hadDetail,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-        }
-    } else if (adaptive.isTv) {
-        // TV 独立歌曲列表页：双列、每页 10 首、底部分页、遥控器返回键回 Grid（全屏无侧栏）
-        val pageSize = 10
-        var page by remember(state.activeListId) { mutableStateOf(0) }
-        val start = page * pageSize
-        LumioPagedSongPage(
-            title = activeList?.name ?: "收藏",
-            subTitle = "${state.songs.size} 首",
-            songs = state.songs,
-            page = page,
-            hasNextPage = start + pageSize < state.songs.size,
-            onPageChange = { page = it },
-            onPlay = onPlay,
-            actions = actions,
-            playingKey = playingKey,
-            onBack = { onShowGridChange(true) },
-            rowExtraItems = { idx ->
-                listOf(
-                    com.music.fm.ui.component.SongExtraMenuItem(
-                        Icons.Default.ArrowUpward, "上移", { onMoveSong(idx, -1) },
-                    ),
-                    com.music.fm.ui.component.SongExtraMenuItem(
-                        Icons.Default.ArrowDownward, "下移", { onMoveSong(idx, +1) },
-                    ),
-                    com.music.fm.ui.component.SongExtraMenuItem(
-                        Icons.Default.Close, "移除出歌单", { onRemoveSong(idx) },
-                    ),
-                )
-            },
-            modifier = modifier,
-        )
-    } else {
-        // 手机 / 平板歌曲列表页：普通滚动列表不分页（手机单列 / 平板双列），
-        // 行内不显示音源标签；底部导航栏 / 左侧导航栏与悬浮迷你播放条保持显示
-        androidx.activity.compose.BackHandler { onShowGridChange(true) }
-        val extraItems: (Int) -> List<com.music.fm.ui.component.SongExtraMenuItem> = { idx ->
-            listOf(
-                com.music.fm.ui.component.SongExtraMenuItem(
-                    Icons.Default.ArrowUpward, "上移", { onMoveSong(idx, -1) },
-                ),
-                com.music.fm.ui.component.SongExtraMenuItem(
-                    Icons.Default.ArrowDownward, "下移", { onMoveSong(idx, +1) },
-                ),
-                com.music.fm.ui.component.SongExtraMenuItem(
-                    Icons.Default.Close, "移除出歌单", { onRemoveSong(idx) },
-                ),
-            )
-        }
-        Column(modifier = modifier.fillMaxSize()) {
-            // 顶栏：返回 + 歌单名 + 数量 + 操作
-            LumioPageHeader(
-                title = activeList?.name ?: "收藏",
-                subtitle = if (state.songs.isNotEmpty()) "${state.songs.size} 首" else null,
-                onBack = { onShowGridChange(true) },
-            )
-            if (adaptive.twoPane) {
-                // 平板：双列
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = overlayPadding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                ) {
-                    itemsIndexed(state.songs, key = { _, it -> it.uniqueKey }) { index, info ->
-                        LumioSongRow(
-                            info = info,
-                            actions = actions,
-                            index = index + 1,
-                            isActive = playingKey == info.uniqueKey,
-                            showSourceBadge = false,
-                            onClick = { onPlay(index) },
-                            extraItems = extraItems(index),
-                        )
-                    }
+    pages.SaveableStateProvider(if (showGrid) "grid" else "songs") {
+        ProvideFocusMemory {
+            if (showGrid) {
+                Column(modifier = modifier.fillMaxSize()) {
+                    // 顶部标题 + 新建入口
+                    LumioPageHeader(
+                        title = "收藏",
+                        onMenu = onOpenDrawer,
+                        actions = {
+                            // 三端统一：文字按钮「新增」，靠右
+                            LumioHeaderTextButton(
+                                text = "新增",
+                                onClick = onCreate,
+                                modifier = Modifier.restorableFocus("create"),
+                            )
+                        },
+                    )
+                    MyListGrid(
+                        lists = state.lists,
+                        columns = adaptive.gridColumns,
+                        onSelect = { list ->
+                            onShowGridChange(false)
+                            onSelectList(list.id)
+                        },
+                        onMenu = { menuTarget = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
                 }
-            } else {
-                // 手机：单列
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    // 手机：行拉满宽度，不留左右空白
-                contentPadding = overlayPadding(horizontal = 0.dp, vertical = 4.dp),
-                ) {
-                    itemsIndexed(state.songs, key = { _, it -> it.uniqueKey }) { index, info ->
-                        LumioSongRow(
-                            info = info,
-                            actions = actions,
-                            index = index + 1,
-                            isActive = playingKey == info.uniqueKey,
-                            showSourceBadge = false,
-                            onClick = { onPlay(index) },
-                            extraItems = extraItems(index),
+            } else if (adaptive.isTv) {
+                // TV 独立歌曲列表页：双列、每页 10 首、底部分页、遥控器返回键回 Grid（全屏无侧栏）
+                val pageSize = 10
+                var page by rememberSaveable(state.activeListId) { mutableStateOf(0) }
+                val start = page * pageSize
+                LumioPagedSongPage(
+                    title = activeList?.name ?: "收藏",
+                    subTitle = "${state.songs.size} 首",
+                    songs = state.songs,
+                    page = page,
+                    hasNextPage = start + pageSize < state.songs.size,
+                    onPageChange = { page = it },
+                    onPlay = onPlay,
+                    actions = actions,
+                    playingKey = playingKey,
+                    onBack = backToGrid,
+                    rowExtraItems = { idx ->
+                        listOf(
+                            com.music.fm.ui.component.SongExtraMenuItem(
+                                Icons.Default.ArrowUpward, "上移", { onMoveSong(idx, -1) },
+                            ),
+                            com.music.fm.ui.component.SongExtraMenuItem(
+                                Icons.Default.ArrowDownward, "下移", { onMoveSong(idx, +1) },
+                            ),
+                            com.music.fm.ui.component.SongExtraMenuItem(
+                                Icons.Default.Close, "移除出歌单", { onRemoveSong(idx) },
+                            ),
                         )
+                    },
+                    modifier = modifier,
+                )
+            } else {
+                // 手机 / 平板歌曲列表页：普通滚动列表不分页（手机单列 / 平板双列），
+                // 行内不显示音源标签；底部导航栏 / 左侧导航栏与悬浮迷你播放条保持显示
+                androidx.activity.compose.BackHandler { backToGrid() }
+                val extraItems: (Int) -> List<com.music.fm.ui.component.SongExtraMenuItem> = { idx ->
+                    listOf(
+                        com.music.fm.ui.component.SongExtraMenuItem(
+                            Icons.Default.ArrowUpward, "上移", { onMoveSong(idx, -1) },
+                        ),
+                        com.music.fm.ui.component.SongExtraMenuItem(
+                            Icons.Default.ArrowDownward, "下移", { onMoveSong(idx, +1) },
+                        ),
+                        com.music.fm.ui.component.SongExtraMenuItem(
+                            Icons.Default.Close, "移除出歌单", { onRemoveSong(idx) },
+                        ),
+                    )
+                }
+                Column(modifier = modifier.fillMaxSize()) {
+                    // 顶栏：返回 + 歌单名 + 数量 + 操作
+                    LumioPageHeader(
+                        title = activeList?.name ?: "收藏",
+                        subtitle = if (state.songs.isNotEmpty()) "${state.songs.size} 首" else null,
+                        onBack = backToGrid,
+                    )
+                    if (adaptive.twoPane) {
+                        // 平板：双列
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = overlayPadding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        ) {
+                            itemsIndexed(state.songs, key = { _, it -> it.uniqueKey }) { index, info ->
+                                LumioSongRow(
+                                    info = info,
+                                    actions = actions,
+                                    index = index + 1,
+                                    isActive = playingKey == info.uniqueKey,
+                                    showSourceBadge = false,
+                                    onClick = { onPlay(index) },
+                                    extraItems = extraItems(index),
+                                )
+                            }
+                        }
+                    } else {
+                        // 手机：单列
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            // 手机：行拉满宽度，不留左右空白
+                        contentPadding = overlayPadding(horizontal = 0.dp, vertical = 4.dp),
+                        ) {
+                            itemsIndexed(state.songs, key = { _, it -> it.uniqueKey }) { index, info ->
+                                LumioSongRow(
+                                    info = info,
+                                    actions = actions,
+                                    index = index + 1,
+                                    isActive = playingKey == info.uniqueKey,
+                                    showSourceBadge = false,
+                                    onClick = { onPlay(index) },
+                                    extraItems = extraItems(index),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -465,11 +482,13 @@ private fun MyListGrid(
     onSelect: (MyListMeta) -> Unit,
     onMenu: (MyListMeta) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusFirst: Boolean = false,
 ) {
     // 从歌曲页返回时把焦点落到第一张卡片（遥控器方向键立即可用）
     val firstCardFocus = remember { FocusRequester() }
-    if (autoFocusFirst) {
+    // 返回时默认由 restorableFocus 回到原来的卡片；没有记录时才落到第一张
+    val memory = LocalFocusMemory.current
+    val focusFirst = remember { FocusReturn.pending && memory?.key == null }
+    if (focusFirst) {
         LaunchedEffect(lists.isNotEmpty()) {
             if (lists.isNotEmpty()) firstCardFocus.requestFocusWhenReady()
         }
@@ -487,6 +506,7 @@ private fun MyListGrid(
                 incomingFocus = if (index == 0) firstCardFocus else null,
                 onClick = { onSelect(list) },
                 onMenu = { onMenu(list) },
+                modifier = Modifier.restorableFocus("list:${list.id}"),
             )
         }
     }

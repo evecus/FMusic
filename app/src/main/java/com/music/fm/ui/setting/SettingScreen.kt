@@ -1,5 +1,6 @@
 package com.music.fm.ui.setting
 
+import com.music.fm.ui.component.restorableFocus
 import com.music.fm.ui.component.LocalBottomOverlay
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -179,6 +180,7 @@ fun SettingScreen(
                     ) {
                         LumioButton(
                             text = "本地文件导入",
+                            modifier = Modifier.restorableFocus("importScript"),
                             icon = Icons.Default.Add,
                             onClick = {
                                 if (onOpenFilePicker != null) {
@@ -360,6 +362,7 @@ fun SettingScreen(
                     ) {
                         LumioButton(
                             text = "导入列表",
+                            modifier = Modifier.restorableFocus("importList"),
                             style = LumioButtonStyle.TONAL,
                             onClick = {
                                 if (onOpenListFilePicker != null) {

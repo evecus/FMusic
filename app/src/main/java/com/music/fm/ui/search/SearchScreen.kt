@@ -1,5 +1,6 @@
 package com.music.fm.ui.search
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.music.fm.ui.component.overlayPadding
 import com.music.fm.ui.component.LocalBottomOverlay
 import androidx.compose.foundation.background
@@ -576,8 +577,13 @@ private fun SearchScreenTv(
 
     // 搜索完成后焦点自动移到第一个结果（对齐 Lumio focusFirstItem）
     val firstResultFocus = remember { FocusRequester() }
+    // 只在新结果出现时移动一次；页面被盖住后返回（结果未变）不再抢焦点
+    var resultsFocused by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.results.isNotEmpty()) {
-        if (stage == TvStage.RESULT && state.results.isNotEmpty()) {
+        if (state.results.isEmpty()) {
+            resultsFocused = false
+        } else if (stage == TvStage.RESULT && !resultsFocused) {
+            resultsFocused = true
             runCatching { firstResultFocus.requestFocus() }
         }
     }

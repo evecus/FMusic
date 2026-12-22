@@ -1,5 +1,10 @@
 package com.music.fm.ui.component
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -233,13 +238,20 @@ fun LumioSongRow(
     extraItems: List<SongExtraMenuItem> = emptyList(),
     /** 外部焦点请求器：进入页面时可直接把焦点落到本行；null 时使用内部默认 */
     focusRequester: FocusRequester? = null,
+    /** 「⋯」按钮的外部焦点请求器；null 时使用内部默认 */
+    moreFocusRequester: FocusRequester? = null,
+    /** TV：焦点在歌曲区按左键的去向；null = 系统默认 */
+    onExitLeft: (() -> Unit)? = null,
+    /** TV：焦点在「⋯」按右键的去向；null = 系统默认 */
+    onExitRight: (() -> Unit)? = null,
 ) {
     val adaptive = LocalAdaptive.current
     val height = if (rowHeight != Dp.Unspecified) rowHeight else adaptive.rowHeight
     // TV：行矩形与行尾按钮几何重叠，方向查找不可达，用显式导航（右→菜单按钮，左→回行）
     val internalRowFocus = remember { FocusRequester() }
     val rowFocus = focusRequester ?: internalRowFocus
-    val moreFocus = remember { FocusRequester() }
+    val internalMoreFocus = remember { FocusRequester() }
+    val moreFocus = moreFocusRequester ?: internalMoreFocus
     val mainShape = RoundedCornerShape(14.dp)
 
     Row(
@@ -256,7 +268,19 @@ fun LumioSongRow(
                 .weight(1f)
                 .fillMaxHeight()
                 .focusRequester(rowFocus)
-                .lxRowFocusNav(moreFocus),
+                .lxRowFocusNav(moreFocus)
+                .then(
+                    if (onExitLeft != null && adaptive.isTv) {
+                        Modifier.onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown &&
+                                event.key == Key.DirectionLeft
+                            ) {
+                                onExitLeft()
+                                true
+                            } else false
+                        }
+                    } else Modifier
+                ),
             shape = mainShape,
             color = if (isActive) LumioPrimaryLight900.copy(alpha = 0.75f) else Color.Transparent,
             focusedScale = 1.03f,
@@ -333,6 +357,7 @@ fun LumioSongRow(
             onBackFocus = { runCatching { rowFocus.requestFocus() } },
             extraItems = extraItems,
             icon = { LumioMoreIcon() },
+            onExitRight = onExitRight,
         )
     }
 }

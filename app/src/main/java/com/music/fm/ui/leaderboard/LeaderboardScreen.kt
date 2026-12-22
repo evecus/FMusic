@@ -1,5 +1,11 @@
 package com.music.fm.ui.leaderboard
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.music.fm.ui.component.FocusReturn
+import com.music.fm.ui.component.LocalFocusMemory
+import com.music.fm.ui.component.ProvideFocusMemory
+import com.music.fm.ui.component.restorableFocus
 import com.music.fm.ui.component.overlayPadding
 import com.music.fm.ui.component.requestFocusWhenReady
 import androidx.compose.foundation.background
@@ -94,131 +100,138 @@ fun LeaderboardScreen(
     modifier: Modifier = Modifier,
 ) {
     val adaptive = LocalAdaptive.current
-    val listState = rememberLazyListState()
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= listState.layoutInfo.totalItemsCount - 3
-        }
-    }
-    LaunchedEffect(shouldLoadMore, state.songs.size) {
-        if (shouldLoadMore && state.songs.isNotEmpty()) onLoadMore()
-    }
-
     // 榜单 Grid ↔ 榜内歌曲 的视图状态由外部持有（TV 全屏歌曲页需隐藏左侧导航栏）
     val showBoardGrid = tvShowBoardGrid
     val setShowBoardGrid = onTvShowBoardGridChange
-    // 是否进过榜内歌曲页：只有“从歌曲页返回”时才把焦点交给第一张榜单卡片，
-    // 通过侧栏 / 顶部 Tab 进入本页时不抢焦点
-    var hadDetail by remember { mutableStateOf(false) }
-    LaunchedEffect(showBoardGrid) { if (!showBoardGrid) hadDetail = true }
     var lastSource by remember { mutableStateOf(state.source) }
     if (state.source != lastSource) {
         lastSource = state.source
         setShowBoardGrid(true)
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // TV 详情视图是独立歌曲页（自带顶栏、无界面返回键，遥控器返回键回 Grid），不显示音源 Tab 行
-        val showTopBar = showBoardGrid || !adaptive.isTv
+    // 榜单 Grid 与榜内歌曲各自保存状态：被盖住的一方离开组合树，返回时恢复
+    val pages = rememberSaveableStateHolder()
+    val backToGrid = {
+        FocusReturn.arm()
+        pages.removeState("songs") // 榜内页已退出，下次进入从头开始
+        setShowBoardGrid(true)
+    }
+    pages.SaveableStateProvider(if (showBoardGrid) "grid" else "songs") {
+        ProvideFocusMemory {
+            Column(modifier = modifier.fillMaxSize()) {
+                // TV 详情视图是独立歌曲页（自带顶栏、无界面返回键，遥控器返回键回 Grid），不显示音源 Tab 行
+                val showTopBar = showBoardGrid || !adaptive.isTv
 
-        // ══ 顶部栏 ══
-        // 榜单 Grid 页：音源 Tab（切换音源回 Grid 选榜）
-        // 榜内歌曲页（手机/平板）：返回 + 排行榜名称（不显示音源平台名）
-        if (showTopBar) {
-            if (!showBoardGrid) {
-                com.music.fm.ui.component.LumioPageHeader(
-                    title = state.currentBoard?.name ?: "排行榜",
-                    subtitle = if (state.total > 0) "${state.total} 首" else null,
-                    onBack = { setShowBoardGrid(true) },
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                        // TV 页面贴着屏幕顶边：留出聚焦放大 + 描边的空间，否则顶部被窗口裁掉
-                        .padding(horizontal = 12.dp, vertical = if (adaptive.isTv) 8.dp else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onOpenDrawer != null) {
-                        LxIconButton(
-                            onClick = onOpenDrawer,
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "打开导航",
+                // ══ 顶部栏 ══
+                // 榜单 Grid 页：音源 Tab（切换音源回 Grid 选榜）
+                // 榜内歌曲页（手机/平板）：返回 + 排行榜名称（不显示音源平台名）
+                if (showTopBar) {
+                    if (!showBoardGrid) {
+                        com.music.fm.ui.component.LumioPageHeader(
+                            title = state.currentBoard?.name ?: "排行榜",
+                            subtitle = if (state.total > 0) "${state.total} 首" else null,
+                            onBack = backToGrid,
                         )
-                    }
-                    state.enabledSources.forEach { source ->
-                        LumioTab(
-                            label = Sources.label(source),
-                            selected = state.source == source,
-                            onClick = { onSourceChange(source) },
-                            modifier = if (adaptive.isTv) Modifier else Modifier.weight(1f),
-                            compact = !adaptive.isTv,
-                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                // TV 页面贴着屏幕顶边：留出聚焦放大 + 描边的空间，否则顶部被窗口裁掉
+                                .padding(horizontal = 12.dp, vertical = if (adaptive.isTv) 8.dp else 0.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onOpenDrawer != null) {
+                                LxIconButton(
+                                    onClick = onOpenDrawer,
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "打开导航",
+                                )
+                            }
+                            state.enabledSources.forEach { source ->
+                                LumioTab(
+                                    label = Sources.label(source),
+                                    selected = state.source == source,
+                                    onClick = { onSourceChange(source) },
+                                    modifier = (if (adaptive.isTv) Modifier else Modifier.weight(1f))
+                                        .restorableFocus("source:$source"),
+                                    compact = !adaptive.isTv,
+                                )
+                            }
+                        }
+                        androidx.compose.material3.HorizontalDivider(color = com.music.fm.ui.theme.LumioDivider)
                     }
                 }
-                androidx.compose.material3.HorizontalDivider(color = com.music.fm.ui.theme.LumioDivider)
-            }
-        }
 
-        // ══ 内容区 ══
-        if (showBoardGrid) {
-            BoardGrid(
-                state = state,
-                autoFocusFirst = hadDetail,
-                onBoardSelect = { board ->
-                    setShowBoardGrid(false)
-                    onBoardSelect(board)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-        } else if (adaptive.isTv) {
-            // TV：独立双列分页歌曲页（每页 10 首，遥控器返回键回榜单 Grid）
-            val pageSize = 10
-            var page by remember(state.currentBoard?.id) { mutableStateOf(0) }
-            val start = page * pageSize
-            LumioPagedSongPage(
-                title = state.currentBoard?.name ?: "排行榜",
-                subTitle = if (state.total > 0) "共 ${state.total} 首" else null,
-                songs = state.songs,
-                page = page,
-                hasNextPage = start + pageSize < maxOf(state.total, state.songs.size),
-                onPageChange = { p ->
-                    page = p
-                    if ((p + 1) * pageSize > state.songs.size) onLoadMore()
-                },
-                onPlay = onPlay,
-                actions = actions,
-                playingKey = playingKey,
-                onBack = { setShowBoardGrid(true) },
-                rankColor = { idx ->
-                    when (idx + 1) {
-                        1 -> com.music.fm.ui.theme.RankRed
-                        2 -> com.music.fm.ui.theme.RankBronze
-                        3 -> LumioPrimary
-                        else -> null
+                // ══ 内容区 ══
+                if (showBoardGrid) {
+                    BoardGrid(
+                        state = state,
+                        onBoardSelect = { board ->
+                            setShowBoardGrid(false)
+                            onBoardSelect(board)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                } else if (adaptive.isTv) {
+                    // TV：独立双列分页歌曲页（每页 10 首，遥控器返回键回榜单 Grid）
+                    val pageSize = 10
+                    var page by rememberSaveable(state.currentBoard?.id) { mutableStateOf(0) }
+                    val start = page * pageSize
+                    LumioPagedSongPage(
+                        title = state.currentBoard?.name ?: "排行榜",
+                        subTitle = if (state.total > 0) "共 ${state.total} 首" else null,
+                        songs = state.songs,
+                        page = page,
+                        hasNextPage = start + pageSize < maxOf(state.total, state.songs.size),
+                        onPageChange = { p ->
+                            page = p
+                            if ((p + 1) * pageSize > state.songs.size) onLoadMore()
+                        },
+                        onPlay = onPlay,
+                        actions = actions,
+                        playingKey = playingKey,
+                        onPrefetch = onLoadMore,
+                        onBack = backToGrid,
+                        rankColor = { idx ->
+                            when (idx + 1) {
+                                1 -> com.music.fm.ui.theme.RankRed
+                                2 -> com.music.fm.ui.theme.RankBronze
+                                3 -> LumioPrimary
+                                else -> null
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                } else {
+                    val listState = rememberLazyListState()
+                    val shouldLoadMore by remember {
+                        derivedStateOf {
+                            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            last >= listState.layoutInfo.totalItemsCount - 3
+                        }
                     }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-        } else {
-            LeaderboardSongList(
-                adaptive = adaptive,
-                state = state,
-                listState = listState,
-                onPlay = onPlay,
-                onLoadMore = onLoadMore,
-                actions = actions,
-                playingKey = playingKey,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
+                    LaunchedEffect(shouldLoadMore, state.songs.size) {
+                        if (shouldLoadMore && state.songs.isNotEmpty()) onLoadMore()
+                    }
+                    LeaderboardSongList(
+                        adaptive = adaptive,
+                        state = state,
+                        listState = listState,
+                        onPlay = onPlay,
+                        onLoadMore = onLoadMore,
+                        actions = actions,
+                        playingKey = playingKey,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }
@@ -233,14 +246,16 @@ private fun BoardGrid(
     state: LeaderboardUiState,
     onBoardSelect: (BoardItem) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusFirst: Boolean = false,
 ) {
     val adaptive = LocalAdaptive.current
     // 从独立歌曲页返回时把焦点交给第一张卡片（遥控器方向键立即可用）。
     // 注意：不能再给整个网格容器套 focusable()——容器本身会成为一个“看不见的焦点目标”，
     // 从侧栏 / 顶部 Tab 用方向键进入时焦点会落在容器上，进不了卡片。
     val firstCardFocus = remember { FocusRequester() }
-    if (autoFocusFirst) {
+    // 返回时默认由 restorableFocus 回到原来的卡片；没有记录时才落到第一张
+    val memory = LocalFocusMemory.current
+    val focusFirst = remember { FocusReturn.pending && memory?.key == null }
+    if (focusFirst) {
         LaunchedEffect(state.loadingBoards, state.boards.isNotEmpty()) {
             if (!state.loadingBoards && state.boards.isNotEmpty()) {
                 firstCardFocus.requestFocusWhenReady()
@@ -271,6 +286,7 @@ private fun BoardGrid(
                         board = board,
                         onClick = { onBoardSelect(board) },
                         incomingFocus = if (index == 0) firstCardFocus else null,
+                        modifier = Modifier.restorableFocus("board:${board.id}"),
                     )
                 }
             }

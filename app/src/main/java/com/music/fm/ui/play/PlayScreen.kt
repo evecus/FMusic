@@ -1,5 +1,6 @@
 package com.music.fm.ui.play
 
+import com.music.fm.ui.component.tvKeepFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
@@ -521,6 +522,7 @@ fun PlayScreen(
     if (showQueueSheet) {
         ModalBottomSheet(
             onDismissRequest = { showQueueSheet = false },
+            modifier = Modifier.tvKeepFocus(),
             containerColor = Color.White,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {

@@ -1,5 +1,13 @@
 package com.music.fm.ui
 
+import com.music.fm.ui.component.tvKeepFocus
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.navigation.NavController
+import com.music.fm.ui.component.FocusReturn
+import com.music.fm.ui.component.ProvideFocusMemory
+import com.music.fm.ui.component.requestFocusWhenReady
 import androidx.activity.compose.BackHandler
 import android.app.Activity
 import android.content.ContextWrapper
@@ -192,7 +200,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
             androidx.compose.runtime.CompositionLocalProvider(
                 com.music.fm.ui.component.LocalBottomOverlay provides bottomOverlay,
             ) {
-            Box(Modifier.fillMaxSize().background(LumioBackgroundBrush)) {
+            Box(Modifier.fillMaxSize().background(LumioBackgroundBrush).tvKeepFocus()) {
             MainScaffold(
                 navController = navController,
                 currentRoute = currentRoute,
@@ -244,8 +252,8 @@ private fun MainScaffold(
 
     // TV：三个页面的「独立歌曲列表页」激活状态 —— 激活时隐藏左侧导航栏，全屏显示
     val songListUiState by songListViewModel.uiState.collectAsState()
-    var myListShowGrid by remember { mutableStateOf(true) }
-    var leaderboardShowGrid by remember { mutableStateOf(true) }
+    var myListShowGrid by rememberSaveable { mutableStateOf(true) }
+    var leaderboardShowGrid by rememberSaveable { mutableStateOf(true) }
 
     // TV 连按两次返回键退出：停止播放服务（不再后台放歌）后结束应用
     val view = LocalView.current
@@ -322,9 +330,34 @@ private fun MainScaffold(
 
     // TV 遥控器落焦点起点：进入带导航栏的页面时把焦点放到当前导航项
     val navFocus = remember { FocusRequester() }
+    val playEntryFocus = remember { FocusRequester() }
+    var lastRoute by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(currentRoute, adaptive.deviceType) {
-        if (adaptive.isTv && showChrome && !songPageActive) runCatching { navFocus.requestFocus() }
+        val from = lastRoute
+        lastRoute = currentRoute
+        if (!adaptive.isTv || !showChrome || songPageActive) return@LaunchedEffect
+        when {
+            // 从文件选择页返回：焦点由原页面自己恢复（见 restorableFocus）
+            from?.startsWith("filepicker") == true -> Unit
+            // 从播放页返回：回到进入前的位置，即导航栏顶部的播放页入口
+            from == "play" -> playEntryFocus.requestFocusWhenReady()
+            else -> runCatching { navFocus.requestFocus() }
+        }
     }
+
+    // 离开文件选择页（返回键 / 选中文件）即视为“返回”。回调早于原页面重新组合
+    DisposableEffect(navController) {
+        var previous: String? = null
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            if (previous?.startsWith("filepicker") == true) FocusReturn.arm()
+            previous = destination.route
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
+
+    // 平板 / TV 的播放页会让整个导航区域离开组合树，这里负责保存并恢复其中各页面的状态
+    val browseState = rememberSaveableStateHolder()
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -337,13 +370,17 @@ private fun MainScaffold(
                 ),
                 drawerContainerColor = Color.White,
             ) {
-                NavDrawerContent(
-                    currentRoute = currentRoute,
-                    onSelect = { route ->
-                        scope.launch { drawerState.close() }
-                        navigateTab(navController, route)
-                    },
-                )
+                // 抽屉只给手机用。关闭状态下内容仍在屏幕左外侧参与焦点查找，
+                // TV / 平板不放内容，避免按左键把焦点移到看不见的地方
+                if (adaptive.isPhone) {
+                    NavDrawerContent(
+                        currentRoute = currentRoute,
+                        onSelect = { route ->
+                            scope.launch { drawerState.close() }
+                            navigateTab(navController, route)
+                        },
+                    )
+                }
             }
         },
     ) {
@@ -545,230 +582,235 @@ private fun MainScaffold(
             }
         } else {
         // ── 左侧导航栏 + 右侧内容（歌曲列表独立页时不显示导航栏，内容全屏） ──
-        Row(modifier = modifier.fillMaxSize()) {
-            if (!hideSideNav) {
-                SideNavBar(
-                    currentRoute = currentRoute,
-                    navFocus = navFocus,
-                    isTv = adaptive.isTv,
-                    playerState = playerState,
-                    coverUrl = coverUrl,
-                    loading = playerState.loading,
-                    onSelect = { navigateTab(navController, it) },
-                    onToggle = playViewModel::togglePlay,
-                    onPrevious = playViewModel::previous,
-                    onNext = playViewModel::next,
-                    onOpenPlay = { navController.navigate("play") { launchSingleTop = true } },
-                )
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    // 平板：状态栏与手势条避让（TV 全屏不预留）
-                    .then(
-                        if (!adaptive.isTv) Modifier.statusBarsPadding().navigationBarsPadding()
-                        else Modifier
-                    ),
-            ) {
-                NavHost(
-                    navController = navController,
-                    startDestination = "mylist",
-                    modifier = Modifier
-                        .fillMaxSize(),
-                ) {
-                    composable("search") {
-                        val state by searchViewModel.uiState.collectAsState()
-                        SearchScreen(
-                            state = state,
-                            onKeywordChange = searchViewModel::onKeywordChange,
-                            onSearch = searchViewModel::search,
-                            onSearchWord = searchViewModel::searchWord,
-                            onClearSearch = searchViewModel::clearSearch,
-                            onSourceChange = searchViewModel::setSource,
-                            onPlay = searchViewModel::playAll,
-                            onLoadMore = searchViewModel::loadMore,
-                            onRemoveHistory = searchViewModel::removeHistory,
-                            onClearHistory = searchViewModel::clearHistory,
-                            onAppendChar = searchViewModel::appendChar,
-                            onBackspace = searchViewModel::backspace,
-                            onClearInput = searchViewModel::clearInput,
-                            onAddToList = { addToListTarget = it },
-                            actions = songActions,
-                            playingKey = playerState.current?.uniqueKey,
-                            onOpenDrawer = onOpenDrawer,
-                        )
-                    }
-                    composable("leaderboard") {
-                        val state by leaderboardViewModel.uiState.collectAsState()
-                        LeaderboardScreen(
-                            state = state,
-                            onSourceChange = leaderboardViewModel::setSource,
-                            onBoardSelect = leaderboardViewModel::selectBoard,
-                            onPlay = leaderboardViewModel::playAt,
-                            onLoadMore = leaderboardViewModel::loadMore,
-                            onAddToList = { addToListTarget = it },
-                            actions = songActions,
-                            playingKey = playerState.current?.uniqueKey,
-                            tvShowBoardGrid = leaderboardShowGrid,
-                            onTvShowBoardGridChange = { leaderboardShowGrid = it },
-                            onOpenDrawer = onOpenDrawer,
-                        )
-                    }
-                    composable("songlist") {
-                        val state by songListViewModel.uiState.collectAsState()
-                        SongListScreen(
-                            state = state,
-                            onSourceChange = songListViewModel::setSource,
-                            onSortChange = songListViewModel::setSort,
-                            onTagChange = songListViewModel::setTag,
-                            onOpenDetail = songListViewModel::openDetail,
-                            onOpenDetailById = songListViewModel::openDetailByText,
-                            onCloseDetail = songListViewModel::closeDetail,
-                            onPlay = songListViewModel::playAt,
-                            onCollectPlaylist = songListViewModel::prepareCollectPlaylist,
-                            onLoadMoreLists = songListViewModel::loadMoreLists,
-                            onLoadMoreDetail = songListViewModel::loadMoreDetail,
-                            onAddToList = { addToListTarget = it },
-                            actions = songActions,
-                            playingKey = playerState.current?.uniqueKey,
-                            onOpenDrawer = onOpenDrawer,
-                        )
-                    }
-                    composable("mylist") {
-                        val state by myListViewModel.uiState.collectAsState()
-                        MyListScreen(
-                            state = state,
-                            onRefreshMv = myListViewModel::refreshMvInfo,
-                            onExportList = myListViewModel::exportListToUri,
-                            onExportListToDownloads = myListViewModel::exportListToDownloads,
-                            onImportList = myListViewModel::importListFromUri,
-                            onOpenImportFilePicker = if (adaptive.isTv) {
-                                {
-                                    navController.navigate("filepicker_mylist") { launchSingleTop = true }
-                                }
-                            } else null,
-                            onSelectList = myListViewModel::selectList,
-                            onCreateList = myListViewModel::createList,
-                            onRenameList = myListViewModel::renameList,
-                            onRemoveList = myListViewModel::removeList,
-                            onPlay = myListViewModel::playAt,
-                            onPlayAll = myListViewModel::playAll,
-                            onRemoveSong = myListViewModel::removeSongAt,
-                            onMoveSong = myListViewModel::moveSongAt,
-                            onClearList = myListViewModel::clearList,
-                            onToastConsumed = myListViewModel::consumeToast,
-                            actions = songActions,
-                            playingKey = playerState.current?.uniqueKey,
-                            tvShowGrid = myListShowGrid,
-                            onTvShowGridChange = { myListShowGrid = it },
-                            onOpenDrawer = onOpenDrawer,
-                        )
-                    }
-                    composable("play") {
-                        // 实际渲染走外层的独立全屏分支，这里仅注册目的地
-                        PlayContent(
-                            navController = navController,
-                            playViewModel = playViewModel,
-                            onAddToList = { addToListTarget = it },
-                            onDownload = { downloadTarget = it },
-                        )
-                    }
-                    composable("download") {
-                        DownloadScreen(
-                            tasks = downloadTasks,
-                            onPause = downloadViewModel::pause,
-                            onResume = downloadViewModel::resume,
-                            onRetry = downloadViewModel::retry,
-                            onRemove = downloadViewModel::remove,
-                            onClearCompleted = downloadViewModel::clearCompleted,
-                        )
-                    }
-                    composable("filepicker") {
-                        com.music.fm.ui.filepicker.FilePickerScreen(
-                            onFileSelected = { path ->
-                                settingViewModel.importScriptFromFile(path)
-                                navController.popBackStack()
-                            },
-                            onDismiss = { navController.popBackStack() },
-                        )
-                    }
-                    composable("filepicker_mylist") {
-                        com.music.fm.ui.filepicker.FilePickerScreen(
-                            onFileSelected = { path ->
-                                myListViewModel.importListFromFile(path)
-                                navController.popBackStack()
-                            },
-                            onDismiss = { navController.popBackStack() },
-                            extensions = setOf("lxmc", "json"),
-                            title = "选择歌单备份文件（.lxmc）",
-                        )
-                    }
-                    composable("filepicker_list") {
-                        com.music.fm.ui.filepicker.FilePickerScreen(
-                            onFileSelected = { path ->
-                                settingViewModel.prepareListImportFromFile(path)
-                                navController.popBackStack()
-                            },
-                            onDismiss = { navController.popBackStack() },
-                            extensions = setOf("lxmc", "json"),
-                            title = "选择列表备份文件（.lxmc）",
-                        )
-                    }
-                    composable("setting") {
-                        val state by settingViewModel.uiState.collectAsState()
-                        SettingScreen(
-                            state = state,
-                            onImport = settingViewModel::importScript,
-                            onImportUrl = settingViewModel::importScriptFromUrl,
-                            onRefreshScript = settingViewModel::refreshScript,
-                            onToggleScript = settingViewModel::toggleScript,
-                            onMoveScriptUp = settingViewModel::moveScriptUp,
-                            onTestScript = settingViewModel::testScript,
-                            onTestAllScripts = settingViewModel::testAllScripts,
-                            onDeleteScript = settingViewModel::deleteScript,
-                            onSetQuality = settingViewModel::setQuality,
-                            onSetDisplayMode = settingViewModel::setDisplayMode,
-                            onSetDownloadQuality = settingViewModel::setDownloadQuality,
-                            onSetDownloadLyric = settingViewModel::setDownloadLyric,
-                            onSetWriteTags = settingViewModel::setWriteTags,
-                            onSetWriteCover = settingViewModel::setWriteCover,
-                            onSetFileNameFormat = settingViewModel::setFileNameFormat,
-                            onSetWriteRomaLyric = settingViewModel::setWriteRomaLyric,
-                            onSetWriteEmbeddedLyric = settingViewModel::setWriteEmbeddedLyric,
-                            onSetAutoToggleSourceDownload = settingViewModel::setAutoToggleSourceDownload,
-                            onNotifyMessage = settingViewModel::notifyMessage,
-                            onExportLists = settingViewModel::exportListsToUri,
-                            onExportListsToDownloads = settingViewModel::exportListsToDownloads,
-                            onImportLists = settingViewModel::prepareListImport,
-                            onConfirmListImport = settingViewModel::confirmListImport,
-                            onCancelListImport = settingViewModel::cancelListImport,
-                            onOpenListFilePicker = if (adaptive.isTv) {
-                                {
-                                    navController.navigate("filepicker_list") { launchSingleTop = true }
-                                }
-                            } else null,
-                            onOpenFilePicker = if (adaptive.isTv) {
-                                {
-                                    navController.navigate("filepicker") { launchSingleTop = true }
-                                }
-                            } else null,
-                            onConsumeMessage = settingViewModel::consumeMessage,
-                        )
-                    }
-                }
-                // 平板：迷你播放条白底胶囊悬浮在底部（与手机一致）；TV 不显示迷你条
-                if (showChrome && !adaptive.isTv && playerState.current != null) {
-                    MiniPlayer(
-                        state = playerState,
-                        onToggle = playViewModel::togglePlay,
-                        onClick = { navController.navigate("play") { launchSingleTop = true } },
+        browseState.SaveableStateProvider("browse") {
+            Row(modifier = modifier.fillMaxSize()) {
+                if (!hideSideNav) {
+                    SideNavBar(
+                        currentRoute = currentRoute,
+                        navFocus = navFocus,
+                        playEntryFocus = playEntryFocus,
+                        isTv = adaptive.isTv,
+                        playerState = playerState,
                         coverUrl = coverUrl,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 10.dp)
-                            .widthIn(max = 460.dp),
+                        loading = playerState.loading,
+                        onSelect = { navigateTab(navController, it) },
+                        onToggle = playViewModel::togglePlay,
+                        onPrevious = playViewModel::previous,
+                        onNext = playViewModel::next,
+                        onOpenPlay = { navController.navigate("play") { launchSingleTop = true } },
                     )
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        // 平板：状态栏与手势条避让（TV 全屏不预留）
+                        .then(
+                            if (!adaptive.isTv) Modifier.statusBarsPadding().navigationBarsPadding()
+                            else Modifier
+                        ),
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = "mylist",
+                        modifier = Modifier
+                            .fillMaxSize(),
+                    ) {
+                        composable("search") {
+                            val state by searchViewModel.uiState.collectAsState()
+                            SearchScreen(
+                                state = state,
+                                onKeywordChange = searchViewModel::onKeywordChange,
+                                onSearch = searchViewModel::search,
+                                onSearchWord = searchViewModel::searchWord,
+                                onClearSearch = searchViewModel::clearSearch,
+                                onSourceChange = searchViewModel::setSource,
+                                onPlay = searchViewModel::playAll,
+                                onLoadMore = searchViewModel::loadMore,
+                                onRemoveHistory = searchViewModel::removeHistory,
+                                onClearHistory = searchViewModel::clearHistory,
+                                onAppendChar = searchViewModel::appendChar,
+                                onBackspace = searchViewModel::backspace,
+                                onClearInput = searchViewModel::clearInput,
+                                onAddToList = { addToListTarget = it },
+                                actions = songActions,
+                                playingKey = playerState.current?.uniqueKey,
+                                onOpenDrawer = onOpenDrawer,
+                            )
+                        }
+                        composable("leaderboard") {
+                            val state by leaderboardViewModel.uiState.collectAsState()
+                            LeaderboardScreen(
+                                state = state,
+                                onSourceChange = leaderboardViewModel::setSource,
+                                onBoardSelect = leaderboardViewModel::selectBoard,
+                                onPlay = leaderboardViewModel::playAt,
+                                onLoadMore = leaderboardViewModel::loadMore,
+                                onAddToList = { addToListTarget = it },
+                                actions = songActions,
+                                playingKey = playerState.current?.uniqueKey,
+                                tvShowBoardGrid = leaderboardShowGrid,
+                                onTvShowBoardGridChange = { leaderboardShowGrid = it },
+                                onOpenDrawer = onOpenDrawer,
+                            )
+                        }
+                        composable("songlist") {
+                            val state by songListViewModel.uiState.collectAsState()
+                            SongListScreen(
+                                state = state,
+                                onSourceChange = songListViewModel::setSource,
+                                onSortChange = songListViewModel::setSort,
+                                onTagChange = songListViewModel::setTag,
+                                onOpenDetail = songListViewModel::openDetail,
+                                onOpenDetailById = songListViewModel::openDetailByText,
+                                onCloseDetail = songListViewModel::closeDetail,
+                                onPlay = songListViewModel::playAt,
+                                onCollectPlaylist = songListViewModel::prepareCollectPlaylist,
+                                onLoadMoreLists = songListViewModel::loadMoreLists,
+                                onLoadMoreDetail = songListViewModel::loadMoreDetail,
+                                onAddToList = { addToListTarget = it },
+                                actions = songActions,
+                                playingKey = playerState.current?.uniqueKey,
+                                onOpenDrawer = onOpenDrawer,
+                            )
+                        }
+                        composable("mylist") {
+                            val state by myListViewModel.uiState.collectAsState()
+                            MyListScreen(
+                                state = state,
+                                onRefreshMv = myListViewModel::refreshMvInfo,
+                                onExportList = myListViewModel::exportListToUri,
+                                onExportListToDownloads = myListViewModel::exportListToDownloads,
+                                onImportList = myListViewModel::importListFromUri,
+                                onOpenImportFilePicker = if (adaptive.isTv) {
+                                    {
+                                        navController.navigate("filepicker_mylist") { launchSingleTop = true }
+                                    }
+                                } else null,
+                                onSelectList = myListViewModel::selectList,
+                                onCreateList = myListViewModel::createList,
+                                onRenameList = myListViewModel::renameList,
+                                onRemoveList = myListViewModel::removeList,
+                                onPlay = myListViewModel::playAt,
+                                onPlayAll = myListViewModel::playAll,
+                                onRemoveSong = myListViewModel::removeSongAt,
+                                onMoveSong = myListViewModel::moveSongAt,
+                                onClearList = myListViewModel::clearList,
+                                onToastConsumed = myListViewModel::consumeToast,
+                                actions = songActions,
+                                playingKey = playerState.current?.uniqueKey,
+                                tvShowGrid = myListShowGrid,
+                                onTvShowGridChange = { myListShowGrid = it },
+                                onOpenDrawer = onOpenDrawer,
+                            )
+                        }
+                        composable("play") {
+                            // 实际渲染走外层的独立全屏分支，这里仅注册目的地
+                            PlayContent(
+                                navController = navController,
+                                playViewModel = playViewModel,
+                                onAddToList = { addToListTarget = it },
+                                onDownload = { downloadTarget = it },
+                            )
+                        }
+                        composable("download") {
+                            DownloadScreen(
+                                tasks = downloadTasks,
+                                onPause = downloadViewModel::pause,
+                                onResume = downloadViewModel::resume,
+                                onRetry = downloadViewModel::retry,
+                                onRemove = downloadViewModel::remove,
+                                onClearCompleted = downloadViewModel::clearCompleted,
+                            )
+                        }
+                        composable("filepicker") {
+                            com.music.fm.ui.filepicker.FilePickerScreen(
+                                onFileSelected = { path ->
+                                    settingViewModel.importScriptFromFile(path)
+                                    navController.popBackStack()
+                                },
+                                onDismiss = { navController.popBackStack() },
+                            )
+                        }
+                        composable("filepicker_mylist") {
+                            com.music.fm.ui.filepicker.FilePickerScreen(
+                                onFileSelected = { path ->
+                                    myListViewModel.importListFromFile(path)
+                                    navController.popBackStack()
+                                },
+                                onDismiss = { navController.popBackStack() },
+                                extensions = setOf("lxmc", "json"),
+                                title = "选择歌单备份文件（.lxmc）",
+                            )
+                        }
+                        composable("filepicker_list") {
+                            com.music.fm.ui.filepicker.FilePickerScreen(
+                                onFileSelected = { path ->
+                                    settingViewModel.prepareListImportFromFile(path)
+                                    navController.popBackStack()
+                                },
+                                onDismiss = { navController.popBackStack() },
+                                extensions = setOf("lxmc", "json"),
+                                title = "选择列表备份文件（.lxmc）",
+                            )
+                        }
+                        composable("setting") {
+                            ProvideFocusMemory {
+                                val state by settingViewModel.uiState.collectAsState()
+                                SettingScreen(
+                                    state = state,
+                                    onImport = settingViewModel::importScript,
+                                    onImportUrl = settingViewModel::importScriptFromUrl,
+                                    onRefreshScript = settingViewModel::refreshScript,
+                                    onToggleScript = settingViewModel::toggleScript,
+                                    onMoveScriptUp = settingViewModel::moveScriptUp,
+                                    onTestScript = settingViewModel::testScript,
+                                    onTestAllScripts = settingViewModel::testAllScripts,
+                                    onDeleteScript = settingViewModel::deleteScript,
+                                    onSetQuality = settingViewModel::setQuality,
+                                    onSetDisplayMode = settingViewModel::setDisplayMode,
+                                    onSetDownloadQuality = settingViewModel::setDownloadQuality,
+                                    onSetDownloadLyric = settingViewModel::setDownloadLyric,
+                                    onSetWriteTags = settingViewModel::setWriteTags,
+                                    onSetWriteCover = settingViewModel::setWriteCover,
+                                    onSetFileNameFormat = settingViewModel::setFileNameFormat,
+                                    onSetWriteRomaLyric = settingViewModel::setWriteRomaLyric,
+                                    onSetWriteEmbeddedLyric = settingViewModel::setWriteEmbeddedLyric,
+                                    onSetAutoToggleSourceDownload = settingViewModel::setAutoToggleSourceDownload,
+                                    onNotifyMessage = settingViewModel::notifyMessage,
+                                    onExportLists = settingViewModel::exportListsToUri,
+                                    onExportListsToDownloads = settingViewModel::exportListsToDownloads,
+                                    onImportLists = settingViewModel::prepareListImport,
+                                    onConfirmListImport = settingViewModel::confirmListImport,
+                                    onCancelListImport = settingViewModel::cancelListImport,
+                                    onOpenListFilePicker = if (adaptive.isTv) {
+                                        {
+                                            navController.navigate("filepicker_list") { launchSingleTop = true }
+                                        }
+                                    } else null,
+                                    onOpenFilePicker = if (adaptive.isTv) {
+                                        {
+                                            navController.navigate("filepicker") { launchSingleTop = true }
+                                        }
+                                    } else null,
+                                    onConsumeMessage = settingViewModel::consumeMessage,
+                                )
+                            }
+                        }
+                    }
+                    // 平板：迷你播放条白底胶囊悬浮在底部（与手机一致）；TV 不显示迷你条
+                    if (showChrome && !adaptive.isTv && playerState.current != null) {
+                        MiniPlayer(
+                            state = playerState,
+                            onToggle = playViewModel::togglePlay,
+                            onClick = { navController.navigate("play") { launchSingleTop = true } },
+                            coverUrl = coverUrl,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 10.dp)
+                                .widthIn(max = 460.dp),
+                        )
+                    }
                 }
             }
         }
@@ -960,6 +1002,7 @@ private fun NavDrawerContent(
 private fun SideNavBar(
     currentRoute: String,
     navFocus: FocusRequester,
+    playEntryFocus: FocusRequester,
     isTv: Boolean,
     playerState: PlayerUiState,
     coverUrl: String?,
@@ -975,6 +1018,7 @@ private fun SideNavBar(
         TvSideRail(
             currentRoute = currentRoute,
             navFocus = navFocus,
+            playEntryFocus = playEntryFocus,
             playerState = playerState,
             coverUrl = coverUrl,
             onSelect = onSelect,
@@ -990,7 +1034,7 @@ private fun SideNavBar(
     ) {
         Column(
             modifier = Modifier
-                .width(220.dp)
+                .width(140.dp)
                 .fillMaxHeight(),
         ) {
             Spacer(Modifier.statusBarsPadding().height(16.dp))
@@ -1022,6 +1066,7 @@ private fun SideNavBar(
 private fun TvSideRail(
     currentRoute: String,
     navFocus: FocusRequester,
+    playEntryFocus: FocusRequester,
     playerState: PlayerUiState,
     coverUrl: String?,
     onSelect: (String) -> Unit,
@@ -1046,7 +1091,12 @@ private fun TvSideRail(
                     .padding(vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                TvPlayEntry(playerState = playerState, coverUrl = coverUrl, onOpenPlay = onOpenPlay)
+                TvPlayEntry(
+                    playerState = playerState,
+                    coverUrl = coverUrl,
+                    onOpenPlay = onOpenPlay,
+                    modifier = Modifier.focusRequester(playEntryFocus),
+                )
                 Spacer(Modifier.height(18.dp))
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
@@ -1114,11 +1164,12 @@ private fun TvPlayEntry(
     playerState: PlayerUiState,
     coverUrl: String?,
     onOpenPlay: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val info = playerState.current
     FocusSurface(
         onClick = onOpenPlay,
-        modifier = Modifier.size(64.dp),
+        modifier = modifier.size(64.dp),
         shape = CircleShape,
         contentAlignment = Alignment.Center,
         focusedScale = 1.08f,
