@@ -365,8 +365,8 @@ private fun MainScaffold(
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.width(
-                    (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.78f)
-                        .coerceAtMost(320f).dp,
+                    (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.55f)
+                        .coerceAtMost(200f).dp,
                 ),
                 drawerContainerColor = Color.White,
             ) {
