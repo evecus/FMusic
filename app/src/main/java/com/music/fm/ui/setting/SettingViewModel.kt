@@ -44,6 +44,8 @@ data class SettingUiState(
     val importing: Boolean = false,
     /** 已解析、等待用户确认的列表导入 */
     val pendingListImport: LxmcParseResult? = null,
+    /** 歌曲缓存占用字节数；null = 还没统计 */
+    val cacheBytes: Long? = null,
 )
 
 class SettingViewModel(app: Application) : AndroidViewModel(app) {
@@ -412,6 +414,45 @@ class SettingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSourceOrder(order: List<String>) {
         viewModelScope.launch { settingsRepository.setSourceOrder(order) }
+    }
+
+    fun refreshCacheSize() {
+        viewModelScope.launch { updateCacheSize() }
+    }
+
+    private suspend fun updateCacheSize() {
+        val bytes = withContext(Dispatchers.IO) { runCatching { graph.songCache.size() }.getOrNull() }
+        _uiState.value = _uiState.value.copy(cacheBytes = bytes)
+    }
+
+    fun setCacheEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setCacheEnabled(enabled) }
+    }
+
+    fun setPrefetchNext(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setPrefetchNext(enabled) }
+    }
+
+    fun setCacheMaxMb(mb: Int) {
+        viewModelScope.launch {
+            settingsRepository.setCacheMaxMb(mb)
+            // 立即按新上限清理，页面上的占用量马上更新
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    graph.songCache.maxBytes = mb * 1024L * 1024
+                    graph.songCache.trim(null)
+                }
+            }
+            updateCacheSize()
+        }
+    }
+
+    fun clearCache() {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { graph.songCache.clear() }.isSuccess }
+            updateCacheSize()
+            notifyMessage(if (ok) "缓存已清理" else "清理缓存失败")
+        }
     }
 
     fun setDisplayMode(mode: DisplayMode) {

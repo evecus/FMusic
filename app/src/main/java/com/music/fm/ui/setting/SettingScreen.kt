@@ -125,6 +125,11 @@ fun SettingScreen(
     onSetWriteRomaLyric: (Boolean) -> Unit,
     onSetWriteEmbeddedLyric: (Boolean) -> Unit,
     onSetAutoToggleSourceDownload: (Boolean) -> Unit,
+    onSetCacheEnabled: (Boolean) -> Unit,
+    onSetPrefetchNext: (Boolean) -> Unit,
+    onSetCacheMaxMb: (Int) -> Unit,
+    onClearCache: () -> Unit,
+    onRefreshCacheSize: () -> Unit,
     onNotifyMessage: (String) -> Unit,
     onExportLists: (android.net.Uri) -> Unit,
     onExportListsToDownloads: () -> Unit,
@@ -142,6 +147,8 @@ fun SettingScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showUrlDialog by remember { mutableStateOf(false) }
+    var showCacheSizeDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { onRefreshCacheSize() }
     var showSourceOrderDialog by remember { mutableStateOf(false) }
     var showNavOrderDialog by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
@@ -368,6 +375,61 @@ fun SettingScreen(
                     onClick = { showNavOrderDialog = true },
                 )
 
+                // ── 歌曲缓存 ──
+                LumioSectionCard(
+                    title = "歌曲缓存",
+                    hint = "完整播放过的歌曲会保存在本机，再次播放时直接使用缓存、不再请求网络；" +
+                        "超过上限后自动清理最久没播放的歌曲。",
+                ) {
+                    SwitchOption(
+                        title = "缓存歌曲",
+                        subtitle = "关闭后不再读写缓存，已缓存的内容保留到手动清理",
+                        checked = state.settings.cacheEnabled,
+                        onChange = onSetCacheEnabled,
+                    )
+                    SwitchOption(
+                        title = "预缓存下一首",
+                        subtitle = if (state.settings.cacheEnabled) {
+                            "播放时提前下载下一首，切换时几乎不用缓冲；会多用一些流量"
+                        } else {
+                            "需先开启「缓存歌曲」"
+                        },
+                        checked = state.settings.cacheEnabled && state.settings.prefetchNext,
+                        onChange = { if (state.settings.cacheEnabled) onSetPrefetchNext(it) },
+                    )
+                    FocusSurface(
+                        onClick = { showCacheSizeDialog = true },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        focusedScale = 1.02f,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("缓存上限", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = LumioFont)
+                                Text(
+                                    "已使用 " + (state.cacheBytes?.let { formatMb(it) } ?: "…"),
+                                    fontSize = 12.sp,
+                                    color = LumioFontLabel,
+                                )
+                            }
+                            Text("${state.settings.cacheMaxMb} MB", fontSize = 15.sp, color = LumioFont)
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LumioFontLabel)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    LumioButton(
+                        text = "清理缓存",
+                        style = LumioButtonStyle.TONAL,
+                        onClick = onClearCache,
+                    )
+                }
+
                 // ── 下载 ──
                 LumioSectionCard(
                     title = "下载",
@@ -528,6 +590,17 @@ fun SettingScreen(
         }
     }
 
+    if (showCacheSizeDialog) {
+        CacheSizeDialog(
+            currentMb = state.settings.cacheMaxMb,
+            onDismiss = { showCacheSizeDialog = false },
+            onConfirm = { mb ->
+                onSetCacheMaxMb(mb)
+                showCacheSizeDialog = false
+            },
+        )
+    }
+
     if (showSourceOrderDialog) {
         SortOrderDialog(
             title = "音乐平台排序",
@@ -649,6 +722,48 @@ private fun ImportUrlDialog(
                 Text("正在下载…", fontSize = 12.sp, color = LumioFontLabel)
             }
         }
+    }
+}
+
+private const val CACHE_MIN_MB = 100
+private const val CACHE_MAX_MB = 102_400
+
+private fun formatMb(bytes: Long): String = "%.1f MB".format(bytes / 1024.0 / 1024.0)
+
+/** 缓存上限输入框（单位 MB，只接受数字） */
+@Composable
+private fun CacheSizeDialog(currentMb: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val inputFocus = remember { FocusRequester() }
+    var text by remember { mutableStateOf(currentMb.toString()) }
+    val value = text.toIntOrNull()?.takeIf { it in CACHE_MIN_MB..CACHE_MAX_MB }
+    val submit = { value?.let(onConfirm) }
+
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { inputFocus.requestFocus() }
+    }
+
+    LumioDialog(
+        onDismiss = onDismiss,
+        title = "缓存上限",
+        autoFocus = false,
+        actions = {
+            LumioButton(text = "取消", onClick = onDismiss, style = LumioButtonStyle.TEXT)
+            LumioButton(text = "确定", onClick = { submit() }, enabled = value != null)
+        },
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { input -> text = input.filter { it in '0'..'9' }.take(6) },
+            label = { Text("大小（MB）") },
+            supportingText = { Text("可填 $CACHE_MIN_MB - $CACHE_MAX_MB，1024 MB = 1 GB") },
+            isError = value == null,
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth().focusRequester(inputFocus),
+        )
     }
 }
 

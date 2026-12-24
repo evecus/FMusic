@@ -6,12 +6,14 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.core.graphics.drawable.toBitmap
 import coil.ImageLoader
+import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.music.fm.data.SettingsRepository
@@ -22,14 +24,22 @@ import com.music.fm.data.model.Qualitys
 import com.music.fm.js.UserApiController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -58,10 +68,12 @@ data class PlayerUiState(
  * 播放仓库：MediaController 连接 PlaybackService，管理播放队列、
  * 取 URL 播放（经 [UserApiController]）、播放模式与进度轮询。
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRepository(
     private val context: Context,
     private val jsController: UserApiController,
     private val settingsRepository: SettingsRepository,
+    private val songCache: SongCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -85,8 +97,46 @@ class PlayerRepository(
     @Volatile
     private var lastToggledKey: String? = null
 
+    /** 当前播放项使用的缓存 key（未走缓存时为 null），以及是否整首来自缓存 */
+    @Volatile
+    private var playingCacheKey: String? = null
+
+    @Volatile
+    private var playingFromCache = false
+
+    /** 随机模式下提前抽好的下一首，保证预缓存的就是实际要播的 */
+    @Volatile
+    private var plannedNext: Int? = null
+
+    private val prefetchEnabled = MutableStateFlow(false)
+
+    /** 正在（或最近一次）预缓存的歌曲 */
+    private class Prefetch(val key: String, val url: String, val writer: CacheWriter, val job: Job)
+
+    @Volatile
+    private var prefetch: Prefetch? = null
+
     init {
         connectController()
+        scope.launch {
+            settingsRepository.settings
+                .map { Triple(it.cacheEnabled, it.cacheMaxMb, it.prefetchNext) }
+                .distinctUntilChanged()
+                .collect { (enabled, maxMb, prefetchNext) ->
+                    songCache.enabled = enabled
+                    songCache.maxBytes = maxMb * 1024L * 1024
+                    prefetchEnabled.value = enabled && prefetchNext
+                    withContext(Dispatchers.IO) {
+                        runCatching { songCache.trim(playingCacheKey, prefetch?.key) }
+                    }
+                }
+        }
+        scope.launch {
+            // 切歌、换模式、换音质、开关变化时重新决定预缓存谁；collectLatest 会取消上一次
+            combine(uiState, prefetchEnabled) { state, on ->
+                listOf(on, playToken, state.playMode, state.quality, state.loading)
+            }.distinctUntilChanged().collectLatest { prefetchNextSong() }
+        }
         scope.launch {
             val settings = settingsRepository.settings.first()
             _uiState.value = _uiState.value.copy(
@@ -136,6 +186,19 @@ class PlayerRepository(
         override fun onPlayerError(error: PlaybackException) {
             // 切歌后上一首的错误直接忽略，避免误触发新歌换源
             if (isStaleItem()) return
+            // 出错的缓存数据不能留着；如果本来放的就是缓存，删掉后联网重取
+            val badKey = playingCacheKey
+            val wasCached = playingFromCache
+            playingCacheKey = null
+            playingFromCache = false
+            if (badKey != null) {
+                val token = playToken
+                scope.launch(Dispatchers.Main.immediate) {
+                    withContext(Dispatchers.IO) { runCatching { songCache.remove(badKey) } }
+                    if (wasCached && token == playToken) playCurrent()
+                }
+                if (wasCached) return
+            }
             _uiState.value = _uiState.value.copy(error = error.message ?: "播放失败")
             // 播放中 URL 失效（403/下线/网络断）也触发自动换源；同一首只换一次
             val cur = _uiState.value.current
@@ -214,7 +277,8 @@ class PlayerRepository(
         when (_uiState.value.playMode) {
             PlayMode.SINGLE_LOOP -> playCurrent()
             PlayMode.SHUFFLE -> {
-                currentIndex = if (queue.size == 1) 0 else (queue.indices - currentIndex).random()
+                currentIndex = plannedNext?.takeIf { it in queue.indices && it != currentIndex }
+                    ?: randomIndex(queue.size, currentIndex)
                 playCurrent()
             }
             PlayMode.LIST_LOOP -> {
@@ -223,6 +287,9 @@ class PlayerRepository(
             }
         }
     }
+
+    private fun randomIndex(size: Int, exclude: Int): Int =
+        if (size == 1) 0 else ((0 until size) - exclude).random()
 
     fun previous() {
         if (queue.isEmpty()) return
@@ -279,6 +346,9 @@ class PlayerRepository(
         val info = queue.getOrNull(currentIndex) ?: return
         lastToggledKey = null
         togglingSource = false
+        playingCacheKey = null
+        playingFromCache = false
+        plannedNext = null
         val token = ++playToken
         _uiState.value = _uiState.value.copy(
             current = info,
@@ -297,9 +367,32 @@ class PlayerRepository(
         scope.launch {
             val quality = _uiState.value.quality
             try {
-                val musicUrl = fetchMusicUrl(info, quality)
+                val key = cacheKey(info, quality)
+                // 已完整缓存：直接播放，不请求播放地址
+                val cachedUrl = withContext(Dispatchers.IO) {
+                    runCatching { songCache.cachedUrl(key) }.getOrNull()
+                }
+                // 预缓存到一半就切过来了：停掉预缓存，沿用同一地址接着下
+                val partial = prefetch?.takeIf { it.key == key && cachedUrl == null && songCache.enabled }
+                prefetch?.takeIf { it.key == key }?.let { p ->
+                    p.writer.cancel()
+                    withTimeoutOrNull(1000) { p.job.join() }
+                    prefetch = null
+                }
+                val readyUrl = cachedUrl ?: partial?.url
+                val musicUrl = readyUrl?.let { MusicUrl(quality, it) } ?: fetchMusicUrl(info, quality)
                 if (token != playToken) return@launch
-                startPlayback(info, musicUrl)
+                if (readyUrl != null) {
+                    if (partial != null) {
+                        withContext(Dispatchers.IO) { runCatching { songCache.record(key, readyUrl) } }
+                    }
+                    playingCacheKey = key
+                    // 地址不是刚取的：出错时删掉缓存重新取
+                    playingFromCache = true
+                } else {
+                    playingCacheKey = beginCache(key, musicUrl)
+                }
+                startPlayback(info, musicUrl, playingCacheKey)
                 _uiState.value = _uiState.value.copy(loading = false)
             } catch (e: Throwable) {
                 if (token != playToken) return@launch
@@ -320,15 +413,90 @@ class PlayerRepository(
         return musicUrl
     }
 
-    private fun startPlayback(info: MusicInfo, url: MusicUrl) {
-        val item = buildMediaItem(info, url)
+    // ── 预缓存下一首 ─────────────────────────────────────────────
+
+    private suspend fun prefetchNextSong() {
+        if (!prefetchEnabled.value || _uiState.value.loading) return
+        // 当前歌曲放起来几秒后再开始：不和起播抢带宽，连续切歌时也不浪费流量
+        _uiState.first { it.isPlaying }
+        delay(PREFETCH_DELAY_MS)
+
+        val state = _uiState.value
+        val list = state.queue
+        val index = state.currentIndex
+        if (index !in list.indices || list.size < 2) return
+        val nextIndex = when (state.playMode) {
+            PlayMode.SINGLE_LOOP -> return
+            PlayMode.LIST_LOOP -> (index + 1) % list.size
+            PlayMode.SHUFFLE -> plannedNext?.takeIf { it in list.indices && it != index }
+                ?: randomIndex(list.size, index).also { plannedNext = it }
+        }
+        val info = list[nextIndex]
+        val key = cacheKey(info, state.quality)
+        if (key == playingCacheKey) return
+
+        // 歌词和封面一起备好
+        loadLyric(info)
+        (loadPic(info) ?: info.img)?.takeIf { it.isNotBlank() }?.let { pic ->
+            context.imageLoader.enqueue(ImageRequest.Builder(context).data(pic).build())
+        }
+
+        // 上一次的下载停稳后再开始，避免两个写入器抢同一份缓存
+        prefetch?.let { old ->
+            old.writer.cancel()
+            withTimeoutOrNull(1000) { old.job.join() }
+        }
+
+        val task = withContext(Dispatchers.IO) {
+            runCatching {
+                if (songCache.cachedUrl(key) != null) return@runCatching null
+                // 同一首预缓存过一部分就接着下
+                val oldUrl = prefetch?.takeIf { it.key == key }?.url
+                val url = oldUrl ?: fetchMusicUrl(info, state.quality).url
+                if (oldUrl == null) songCache.begin(key, url) else songCache.record(key, url)
+                songCache.trim(playingCacheKey, key)
+                url to songCache.writer(key, url)
+            }.getOrNull()
+        } ?: return
+        currentCoroutineContext().ensureActive()
+
+        val (url, writer) = task
+        // 下载放在独立协程：切到这首歌时 playCurrent 能等它停稳
+        val job = scope.launch(Dispatchers.IO) {
+            runCatching {
+                writer.cache()
+                songCache.trim(playingCacheKey, key)
+            }
+        }
+        prefetch = Prefetch(key, url, writer, job)
+        try {
+            job.join()
+        } finally {
+            if (job.isActive) writer.cancel()
+        }
+    }
+
+    private fun cacheKey(info: MusicInfo, quality: String) = "${info.uniqueKey}|$quality"
+
+    /** 为即将联网播放的歌曲准备缓存；缓存关闭或出错时返回 null（直连播放） */
+    private suspend fun beginCache(key: String, url: MusicUrl): String? = withContext(Dispatchers.IO) {
+        if (!songCache.enabled) return@withContext null
+        runCatching {
+            songCache.begin(key, url.url)
+            songCache.trim(key)
+            key
+        }.getOrNull()
+    }
+
+    private fun startPlayback(info: MusicInfo, url: MusicUrl, cacheKey: String?) {
+        val item = buildMediaItem(info, url, cacheKey)
         val c = controller
         scope.launch(Dispatchers.Main) {
             c?.setMediaItem(item)
             c?.prepare()
             c?.play()
         }
-        attachArtwork(info, url)
+        attachArtwork(info, url, cacheKey)
     }
 
     /**
@@ -336,7 +504,7 @@ class PlayerRepository(
      * 先起播不等封面；封面下载并压缩成 JPEG 字节后，用 replaceMediaItem 原位更新当前条目
      * （只改元数据，ExoPlayer 不会重新缓冲，播放不中断）。
      */
-    private fun attachArtwork(info: MusicInfo, url: MusicUrl) {
+    private fun attachArtwork(info: MusicInfo, url: MusicUrl, cacheKey: String?) {
         scope.launch {
             val picUrl = loadPic(info)?.takeIf { it.isNotBlank() } ?: info.img?.takeIf { it.isNotBlank() }
                 ?: return@launch
@@ -347,7 +515,7 @@ class PlayerRepository(
                 if (c.currentMediaItem?.mediaId != info.uniqueKey) return@withContext
                 c.replaceMediaItem(
                     c.currentMediaItemIndex,
-                    buildMediaItem(info, url, artworkBytes = bytes, artworkUrl = picUrl),
+                    buildMediaItem(info, url, cacheKey, artworkBytes = bytes, artworkUrl = picUrl),
                 )
             }
         }
@@ -413,7 +581,10 @@ class PlayerRepository(
                                 error = null,
                                 statusText = null,
                             )
-                            startPlayback(candidate, url)
+                            // 按原歌曲记缓存，下次点它直接命中，不用再换源
+                            playingCacheKey = beginCache(cacheKey(failed, quality), url)
+                            if (token != playToken) return@launch
+                            startPlayback(candidate, url, playingCacheKey)
                             return@launch
                         } catch (_: Throwable) {
                             // 该音质取址失败，降级重试 / 继续下一个候选平台
@@ -450,6 +621,7 @@ class PlayerRepository(
     private fun buildMediaItem(
         info: MusicInfo,
         url: MusicUrl,
+        cacheKey: String?,
         artworkBytes: ByteArray? = null,
         artworkUrl: String? = null,
     ): MediaItem {
@@ -475,6 +647,7 @@ class PlayerRepository(
         return MediaItem.Builder()
             .setMediaId(info.uniqueKey)
             .setUri(url.url)
+            .setCustomCacheKey(cacheKey)
             .setMediaMetadata(metadata)
             .build()
     }
@@ -536,13 +709,17 @@ class PlayerRepository(
     // ── 歌词 / 封面 ───────────────────────────────────────────────
 
     suspend fun loadLyric(info: MusicInfo): LyricInfo? = withContext(Dispatchers.IO) {
+        val name = "${info.uniqueKey}.lyric"
+        songCache.readText(name)?.let { LyricInfo.parse(it) }?.let { return@withContext it }
         runCatching {
             val json = jsController.lyric(info.source, info.toJson())
-            LyricInfo.parse(json)
+            LyricInfo.parse(json)?.also { if (it.lyric.isNotBlank()) songCache.writeText(name, json) }
         }.getOrNull()
     }
 
     suspend fun loadPic(info: MusicInfo): String? = withContext(Dispatchers.IO) {
+        val name = "${info.uniqueKey}.pic"
+        songCache.readText(name)?.let { return@withContext it }
         runCatching {
             val json = jsController.pic(info.source, info.toJson())
             // pic 结果为 url 字符串
@@ -552,12 +729,13 @@ class PlayerRepository(
                 is JsonObject -> el["url"]?.jsonPrimitive?.contentOrNull
                 else -> null
             }
-        }.getOrNull()
+        }.getOrNull()?.also { if (it.isNotBlank()) songCache.writeText(name, it) }
     }
 
     companion object {
         const val EXTRA_MUSIC_JSON = "lx_music_json"
         const val EXTRA_MUSIC_URL = "lx_music_url"
         const val EXTRA_QUALITY = "lx_quality"
+        private const val PREFETCH_DELAY_MS = 3000L
     }
 }

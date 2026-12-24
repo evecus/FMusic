@@ -25,8 +25,11 @@ class MusicGraph(private val app: Application) {
         UserApiController(userScriptMetaProvider = { text -> userScriptRepository.parseMetaJson(text) })
     }
 
+    /** 播放服务与播放仓库共用（同一缓存目录只能有一个实例） */
+    val songCache: com.music.fm.player.SongCache by lazy { com.music.fm.player.SongCache(app) }
+
     val playerRepository: PlayerRepository by lazy {
-        PlayerRepository(app, jsController, settingsRepository)
+        PlayerRepository(app, jsController, settingsRepository, songCache)
     }
 
     val downloadRepository: com.music.fm.download.DownloadRepository by lazy {

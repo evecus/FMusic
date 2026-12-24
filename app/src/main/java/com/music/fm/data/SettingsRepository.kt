@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -80,6 +81,12 @@ data class AppSettings(
     val fileNameFormat: String = FileNameFormats.NAME_SINGER,
     /** 播放顺序（PlayMode 枚举名），空串表示未设置过 */
     val playMode: String = "",
+    /** 歌曲缓存开关 */
+    val cacheEnabled: Boolean = true,
+    /** 缓存上限（MB），超过后清理最久没播放的 */
+    val cacheMaxMb: Int = 1024,
+    /** 播放时提前缓存下一首（需开启歌曲缓存） */
+    val prefetchNext: Boolean = true,
 )
 
 object FileNameFormats {
@@ -115,6 +122,9 @@ class SettingsRepository(private val context: Context) {
         val AUTO_TOGGLE_SOURCE_DOWNLOAD = booleanPreferencesKey("auto_toggle_source_download")
         val FILE_NAME_FORMAT = stringPreferencesKey("download_file_name_format")
         val PLAY_MODE = stringPreferencesKey("play_mode")
+        val CACHE_ENABLED = booleanPreferencesKey("cache_enabled")
+        val CACHE_MAX_MB = intPreferencesKey("cache_max_mb")
+        val PREFETCH_NEXT = booleanPreferencesKey("prefetch_next")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -137,6 +147,9 @@ class SettingsRepository(private val context: Context) {
             fileNameFormat = prefs[Keys.FILE_NAME_FORMAT]?.takeIf { it in FileNameFormats.all }
                 ?: FileNameFormats.NAME_SINGER,
             playMode = prefs[Keys.PLAY_MODE].orEmpty(),
+            cacheEnabled = prefs[Keys.CACHE_ENABLED] ?: true,
+            cacheMaxMb = prefs[Keys.CACHE_MAX_MB] ?: 1024,
+            prefetchNext = prefs[Keys.PREFETCH_NEXT] ?: true,
         )
     }
 
@@ -150,6 +163,18 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setPlayMode(mode: String) {
         context.dataStore.edit { it[Keys.PLAY_MODE] = mode }
+    }
+
+    suspend fun setCacheEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.CACHE_ENABLED] = enabled }
+    }
+
+    suspend fun setPrefetchNext(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PREFETCH_NEXT] = enabled }
+    }
+
+    suspend fun setCacheMaxMb(mb: Int) {
+        context.dataStore.edit { it[Keys.CACHE_MAX_MB] = mb }
     }
 
     suspend fun setSearchSources(sources: Set<String>) {
