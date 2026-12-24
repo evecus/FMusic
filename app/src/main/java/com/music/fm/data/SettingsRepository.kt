@@ -78,6 +78,8 @@ data class AppSettings(
     val autoToggleSourceDownload: Boolean = true,
     /** 下载文件命名格式（对齐 lx download.fileName：「歌名 - 歌手」/「歌手 - 歌名」/「歌名」） */
     val fileNameFormat: String = FileNameFormats.NAME_SINGER,
+    /** 播放顺序（PlayMode 枚举名），空串表示未设置过 */
+    val playMode: String = "",
 )
 
 object FileNameFormats {
@@ -112,6 +114,7 @@ class SettingsRepository(private val context: Context) {
         val WRITE_ROMA_LYRIC = booleanPreferencesKey("write_roma_lyric")
         val AUTO_TOGGLE_SOURCE_DOWNLOAD = booleanPreferencesKey("auto_toggle_source_download")
         val FILE_NAME_FORMAT = stringPreferencesKey("download_file_name_format")
+        val PLAY_MODE = stringPreferencesKey("play_mode")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -133,6 +136,7 @@ class SettingsRepository(private val context: Context) {
             autoToggleSourceDownload = prefs[Keys.AUTO_TOGGLE_SOURCE_DOWNLOAD] ?: true,
             fileNameFormat = prefs[Keys.FILE_NAME_FORMAT]?.takeIf { it in FileNameFormats.all }
                 ?: FileNameFormats.NAME_SINGER,
+            playMode = prefs[Keys.PLAY_MODE].orEmpty(),
         )
     }
 
@@ -142,6 +146,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setDefaultQuality(quality: String) {
         context.dataStore.edit { it[Keys.DEFAULT_QUALITY] = quality }
+    }
+
+    suspend fun setPlayMode(mode: String) {
+        context.dataStore.edit { it[Keys.PLAY_MODE] = mode }
     }
 
     suspend fun setSearchSources(sources: Set<String>) {

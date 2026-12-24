@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -66,6 +68,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -89,7 +93,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.music.fm.data.model.MusicInfo
+import com.music.fm.player.PlayMode
 import com.music.fm.player.PlayerUiState
+import com.music.fm.ui.component.requestFocusWhenReady
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.music.fm.ui.adaptive.LocalAdaptive
 import com.music.fm.ui.component.LxIconButton
 import com.music.fm.ui.component.lxFocusRing
@@ -145,7 +156,11 @@ fun PlayScreen(
     }
 
     val isTv = adaptive.isTv
-    val modeTint = if (state.playMode == com.music.fm.player.PlayMode.SHUFFLE) LumioPrimary else LumioFontLabel
+    val (modeIcon, modeLabel) = when (state.playMode) {
+        PlayMode.LIST_LOOP -> Icons.Default.Repeat to "列表顺序播放"
+        PlayMode.SHUFFLE -> Icons.Default.Shuffle to "列表随机播放"
+        PlayMode.SINGLE_LOOP -> Icons.Default.RepeatOne to "单曲循环"
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // ── 顶栏：TV 不显示返回按钮（遥控器返回键承担返回），歌名/歌手放大显示在封面上方 ──
@@ -501,9 +516,9 @@ fun PlayScreen(
                 )
                 LxIconButton(
                     onClick = onCycleMode,
-                    imageVector = Icons.Default.Shuffle,
-                    contentDescription = "播放模式",
-                    tint = modeTint,
+                    imageVector = modeIcon,
+                    contentDescription = modeLabel,
+                    tint = LumioFontLabel,
                     compact = !adaptive.isTablet,
                 )
                 LxIconButton(
@@ -517,80 +532,148 @@ fun PlayScreen(
         }
     }
 
-    // ── 播放队列弹层 ──
+    // ── 播放队列：TV 用右侧全高面板，手机 / 平板用底部弹层 ──
     if (showQueueSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showQueueSheet = false },
-            modifier = Modifier.tvKeepFocus(),
-            containerColor = LumioContentBackground,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        ) {
-            Text(
-                "播放队列（${state.queue.size}）",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = LumioFont,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+        val playAt: (Int) -> Unit = { index ->
+            showQueueSheet = false
+            onPlayQueueAt(index)
+        }
+        if (isTv) {
+            TvQueuePanel(state = state, onDismiss = { showQueueSheet = false }, onPlayAt = playAt)
+        } else {
+            ModalBottomSheet(
+                onDismissRequest = { showQueueSheet = false },
+                containerColor = LumioContentBackground,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
-                itemsIndexed(state.queue, key = { _, it -> it.uniqueKey }) { index, song ->
-                    val active = index == state.currentIndex
-                    FocusSurface(
-                        onClick = {
-                            showQueueSheet = false
-                            onPlayQueueAt(index)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (active) LumioPrimaryLight900.copy(alpha = 0.75f) else Color.Transparent,
-                        focusedScale = 1.02f,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.width(34.dp), contentAlignment = Alignment.CenterStart) {
-                                if (active) {
-                                    Icon(
-                                        Icons.Default.GraphicEq,
-                                        contentDescription = null,
-                                        tint = LumioPrimary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                } else {
-                                    Text("${index + 1}", fontSize = 13.sp, color = LumioFontLabel)
-                                }
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    song.name,
-                                    fontSize = 15.sp,
-                                    color = if (active) LumioPrimary else LumioFont,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    song.singer,
-                                    fontSize = 12.sp,
-                                    color = LumioFontLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(24.dp)) }
+                QueueTitle(state.queue.size)
+                QueueList(state = state, onPlayAt = playAt)
             }
         }
+    }
+}
+
+/**
+ * TV 播放队列：屏幕右侧全高面板。打开时定位并聚焦到正在播放的歌曲，
+ * 遥控器返回键关闭。
+ */
+@Composable
+private fun TvQueuePanel(state: PlayerUiState, onDismiss: () -> Unit, onPlayAt: (Int) -> Unit) {
+    // Dialog 是独立窗口，会丢掉根布局里 TV 的字号放大，这里带进去
+    val density = LocalDensity.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        CompositionLocalProvider(LocalDensity provides density) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // 点面板外关闭（不用 clickable，避免遮罩成为遥控器焦点）
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.42f)
+                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp))
+                        .background(LumioContentBackground)
+                        // 拦截面板内的点击，避免穿透到遮罩
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .tvKeepFocus()
+                        .padding(top = 20.dp),
+                ) {
+                    QueueTitle(state.queue.size)
+                    QueueList(state = state, onPlayAt = onPlayAt, focusCurrent = true)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueTitle(count: Int) {
+    Text(
+        "播放队列（$count）",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = LumioFont,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+    )
+}
+
+/** 队列列表。[focusCurrent] 为 true 时打开即滚动到当前歌曲并让它获得焦点（TV） */
+@Composable
+private fun QueueList(state: PlayerUiState, onPlayAt: (Int) -> Unit, focusCurrent: Boolean = false) {
+    // 只取打开瞬间的位置：之后切歌不抢用户正在浏览的焦点
+    val initialIndex = remember { state.currentIndex.coerceAtLeast(0) }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (focusCurrent) (initialIndex - 2).coerceAtLeast(0) else 0,
+    )
+    val currentFocus = remember { FocusRequester() }
+    if (focusCurrent && state.queue.isNotEmpty()) {
+        LaunchedEffect(Unit) { currentFocus.requestFocusWhenReady() }
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+    ) {
+        itemsIndexed(state.queue, key = { _, it -> it.uniqueKey }) { index, song ->
+            val active = index == state.currentIndex
+            FocusSurface(
+                onClick = { onPlayAt(index) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+                    .then(
+                        if (focusCurrent && index == initialIndex) Modifier.focusRequester(currentFocus)
+                        else Modifier
+                    ),
+                shape = RoundedCornerShape(14.dp),
+                color = if (active) LumioPrimaryLight900.copy(alpha = 0.75f) else Color.Transparent,
+                focusedScale = 1.02f,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(34.dp), contentAlignment = Alignment.CenterStart) {
+                        if (active) {
+                            Icon(
+                                Icons.Default.GraphicEq,
+                                contentDescription = null,
+                                tint = LumioPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Text("${index + 1}", fontSize = 13.sp, color = LumioFontLabel)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            song.name,
+                            fontSize = 15.sp,
+                            color = if (active) LumioPrimary else LumioFont,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            song.singer,
+                            fontSize = 12.sp,
+                            color = LumioFontLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 

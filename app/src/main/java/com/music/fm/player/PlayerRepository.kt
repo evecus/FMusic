@@ -91,7 +91,9 @@ class PlayerRepository(
             val settings = settingsRepository.settings.first()
             _uiState.value = _uiState.value.copy(
                 quality = settings.defaultQuality,
-                playMode = _uiState.value.playMode,
+                // 恢复上次保存的播放顺序
+                playMode = PlayMode.entries.firstOrNull { it.name == settings.playMode }
+                    ?: _uiState.value.playMode,
             )
         }
         scope.launch { pollProgress() }
@@ -117,6 +119,8 @@ class PlayerRepository(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // 新歌还没装进播放器时，通知栏 / 耳机按键的「播放」会放出上一首，直接按住
+            if (isPlaying && isStaleItem()) controller?.pause()
             syncState()
         }
 
@@ -130,6 +134,8 @@ class PlayerRepository(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // 切歌后上一首的错误直接忽略，避免误触发新歌换源
+            if (isStaleItem()) return
             _uiState.value = _uiState.value.copy(error = error.message ?: "播放失败")
             // 播放中 URL 失效（403/下线/网络断）也触发自动换源；同一首只换一次
             val cur = _uiState.value.current
@@ -155,8 +161,13 @@ class PlayerRepository(
     fun togglePlay() {
         scope.launch(Dispatchers.Main.immediate) {
             val c = controller ?: return@launch
-            if (c.isPlaying) c.pause() else {
-                if (c.mediaItemCount == 0) playCurrent() else c.play()
+            when {
+                c.isPlaying -> c.pause()
+                // 正在取新歌地址：忽略，加载完成后会自动播放
+                _uiState.value.loading -> Unit
+                // 播放器里没有歌，或还停在上一首（新歌加载失败）：重新加载当前歌曲
+                c.mediaItemCount == 0 || isStaleItem() -> playCurrent()
+                else -> c.play()
             }
         }
     }
@@ -234,6 +245,8 @@ class PlayerRepository(
 
     fun setPlayMode(mode: PlayMode) {
         _uiState.value = _uiState.value.copy(playMode = mode)
+        // Main.immediate：按点击顺序写入，连续快速切换时最后保存的就是最后选的
+        scope.launch(Dispatchers.Main.immediate) { settingsRepository.setPlayMode(mode.name) }
     }
 
     fun cyclePlayMode() {
@@ -274,7 +287,13 @@ class PlayerRepository(
             statusText = null,
             queue = queue.toList(),
             currentIndex = currentIndex,
+            isPlaying = false,
+            positionMs = 0,
+            durationMs = 0,
         )
+        // 切歌立即停掉上一首，新歌取到地址并缓冲好后再播。
+        // 用 pause 而不是 stop / clearMediaItems：后两者会让通知栏的播放控制消失
+        scope.launch(Dispatchers.Main.immediate) { controller?.pause() }
         scope.launch {
             val quality = _uiState.value.quality
             try {
@@ -501,9 +520,17 @@ class PlayerRepository(
         _uiState.value = _uiState.value.copy(
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
-            positionMs = c.currentPosition,
-            durationMs = c.duration,
+            // 播放器里还是上一首时，不要把它的进度写到新歌界面上
+            positionMs = if (isStaleItem()) 0L else c.currentPosition,
+            durationMs = if (isStaleItem()) 0L else c.duration.coerceAtLeast(0),
         )
+    }
+
+    /** 播放器里装的不是界面上的当前歌曲（新歌仍在加载或加载失败）。只能在主线程调用 */
+    private fun isStaleItem(): Boolean {
+        val current = _uiState.value.current ?: return false
+        val loaded = controller?.currentMediaItem?.mediaId ?: return false
+        return loaded != current.uniqueKey
     }
 
     // ── 歌词 / 封面 ───────────────────────────────────────────────

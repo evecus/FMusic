@@ -1,5 +1,6 @@
 package com.music.fm.ui.setting
 
+import androidx.compose.ui.draw.shadow
 import com.music.fm.ui.theme.FocusColor
 import com.music.fm.ui.theme.LumioPrimary
 import com.music.fm.ui.theme.AccentColor
@@ -905,31 +906,35 @@ private fun SwitchOption(
     }
 }
 
-/** 设置页里的排序入口行，标题下方附当前顺序 */
+/**
+ * 设置页里的排序入口行，标题下方附当前顺序。
+ * 整张卡片就是焦点项：若在 [LumioSectionCard] 内再套可聚焦行，TV 聚焦放大后会被卡片圆角裁掉两侧焦点框。
+ */
 @Composable
 private fun SortOrderRow(title: String, summary: String, focusKey: String, onClick: () -> Unit) {
-    LumioSectionCard {
-        FocusSurface(
-            onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .restorableFocus(focusKey),
+    val shape = RoundedCornerShape(20.dp)
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .restorableFocus(focusKey)
+            .shadow(1.5.dp, shape, ambientColor = LumioPrimary.copy(alpha = 0.25f), spotColor = LumioPrimary.copy(alpha = 0.25f)),
+        shape = shape,
+        color = LumioContentBackground,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = LumioFont)
-                    Text(
-                        summary,
-                        fontSize = 12.sp,
-                        color = LumioFontLabel,
-                    )
-                }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LumioFontLabel)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = LumioFont)
+                Text(
+                    summary,
+                    fontSize = 12.sp,
+                    color = LumioFontLabel,
+                )
             }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LumioFontLabel)
         }
     }
 }
