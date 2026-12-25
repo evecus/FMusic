@@ -1033,7 +1033,12 @@ private fun SortOrderRow(title: String, summary: String, focusKey: String, onCli
         modifier = Modifier
             .fillMaxWidth()
             .restorableFocus(focusKey)
-            .shadow(1.5.dp, shape, ambientColor = LumioPrimary.copy(alpha = 0.25f), spotColor = LumioPrimary.copy(alpha = 0.25f)),
+            // clip 必须为 false：shadow 默认会按 shape 裁剪，聚焦放大后的内容和焦点框会被切掉
+            .shadow(
+                1.5.dp, shape, clip = false,
+                ambientColor = LumioPrimary.copy(alpha = 0.25f),
+                spotColor = LumioPrimary.copy(alpha = 0.25f),
+            ),
         shape = shape,
         color = LumioContentBackground,
     ) {
